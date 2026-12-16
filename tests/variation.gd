@@ -22,7 +22,7 @@ func run():
 			var foot: Vector3 = s.legs[0].foot
 			await physics_frame
 			if i==2:
-				assert(is_equal_approx(s.motion.length(),1.85*(2-k)))
+				assert(is_equal_approx(s.motion.length(),2.3*(2-k)))
 			if s.legs[0].planted and s.legs[0].foot == foot:
 				planted += 1
 			states[s.state]=true

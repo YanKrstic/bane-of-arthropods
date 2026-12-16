@@ -78,3 +78,33 @@ All 16 headless suites passed on Linux Godot 4.6.1. Final checks covered arm IK,
 The first updated graphical fixture had an indentation error. Corrected it and inspected both Vulkan captures showing size variation, guard, wind-up, deflection and F3 counters. Editor import, 120-frame main scene startup, sweep smoke test and git diff whitespace checks also passed. The fixed-step 12-spider run reported a worst observed frame interval of about 5.6 ms in the final run. This is a headless measurement, not a sustained rendering benchmark.
 
 No open implementation stage. Living limbs remain IK-driven with bounded spring displacement and compliant projection. Blade resistance uses previous contact pressure, so short overlaps can occur and sustained input can push through. This avoids transform feedback from rigid bodies. Static ground corridor sampling limits pounces to gentle surfaces. Crowds can overlap and debris only collides with terrain. Next manual checks should cover the arm silhouette at extreme left reach, push feel against moving knees, dodging at different frame rates, contact during landing, and performance with a full debris budget. Earlier notes about shell health, proximity bites and short-lived debris are historical.
+
+## Impact weight and adaptive behavior
+Stage 1 moves posing after time-ordered contact resolution. A fractional pose path preserves player translation while spending blade speed at the first capsule entry in each subdivision. Added reversed-order close-contact and high-speed follow-through fixtures. Validation in progress.
+
+The momentum fixture passed, including a second cut from sufficiently high entry speed. The prior close swing no longer split through intervening legs. Retained it as a screened-target test and added an exposed waist approach. Stage 2 adds mass-scaled shell losses and sustained pressure, bounded recoil and support compression. Mass follows size squared with clamps.
+
+An initial-overlap fixture exposed equal-time shell and waist entries. Ties now favor the contact nearest the hilt. The first crosswise approach still hit protecting legs. The waist fixture now clears the near legs before striking. Stage 3 sets pursuit to 2.3 m/s, flight to 7 m/s with a 0.19 s floor, preparation to 0.29 s, recovery to 0.36 s and cooldown to 1.05 s. Step duration follows size and pace.
+
+All 17 suites passed with mass, ordered contact and faster movement. On a held cursor the screened target survived, while the exposed bridge split. Stage 4 samples independent temperament traits on successful random spawns and derives attack commitment distance, individual timing and missed-pounce recovery. Explicit fixtures keep direct pursuit defaults.
+
+Stage 4 passed all 17 suites. Stage 5 adds timed decisions, stable-ground withdrawal and circling, mass-dependent stagger, launch capacity checks, and deferred reactions on landing. Added seeded tests for temperament differences, retreat, nearby walls, circling, and losing one, four or six legs in flight.
+
+Stage 5 passed 18 suites including deferred reactions and the 12-spider swarm. Stage 6 adds F3 energy loss, exit speed, continuous sever count, mass, traits and reaction timers. The swing direction check now uses signed joint travel, and angular overflow follows the same realized fraction as the blade. Updated the graphical fixture to include a stagger.
+
+All 18 suites passed after integration. Inspected both Vulkan captures and checked startup. Added an overflow-contact and immediate reversal test plus mass-dependent interruption and ledge avoidance. The brake now progressively yields to new steering during recovery.
+
+All 19 checks passed with immediate reversal and mass-dependent interruption. Crowded landing positions in the seeded swarm motivated testing a shorter reach into the player capsule and a local clearance check against occupied landing spots.
+
+### Session close · impact weight and adaptive behavior
+
+Implemented the six stages. The sweep advances player time and weapon pose separately, refining the first overlapping capsule entry within each sample by bisection. Each outcome reduces remaining speed by the square root of retained energy. Cuts default to 62% energy loss, pushes to 28% and shell contacts to 94% before geometry, force and mass adjustments. The 0.10 s directional brake permits immediate withdrawal. The full cursor goal, WASD and independent world simulation remain active. F3 reports speed, loss, resistance, continuous sever count, mass, traits and timers.
+
+Godot 4.6.1 Linux passed all 19 headless suites, editor import, 120-frame startup, separate sweep smoke and both Vulkan captures. Reviewed the guard, wind-up, deflection and F3 stagger display. An early HUD UID warning disappeared after import. Focused results follow.
+
+- In the same slice a mid-blade cut at 11 m/s left 6.94 m/s at the next leg, which deflected. At 24 m/s the next contact still had 15.15 m/s and severed. A third contact beyond the realized path was untouched in both cases. The loaded overflow test measured 0.0646 radians of a requested 0.0873. Reversal released the brake within two ticks.
+- The slow arc pushed seven legs. The fast cursor sweep removed two. A five-tick thrust registered 8.50 effective m/s. An exposed bridge split at 17.30 m/s while the screened approach glanced. Both death paths, incapacitated targets, debris and reset passed.
+- Seeded behavior checks covered wind-up interruption, different mass and temperament responses, withdrawal and resumption, circling, wall and edge rejection, occupied landings, and losing one, four or six legs in flight. Both size extremes still traversed ramps, steps, uneven terrain and walls.
+- The 12-spider fixed-step run observed a worst interval of 6.34 ms. The revised landing check reduced damage from 588 to 192 in the 580-tick observation with a stationary target. This is one seeded scenario and gives no sustained rendering or balance guarantee.
+
+No pending implementation stage. The model uses sampled contacts, a scalar speed budget along the proposed pose and compliant pressure. Shallow grazes, visual overlap under continued pressure or player translation, and crowd overlap remain possible. Retreat and repositioning depend on gentle local footing. The next manual pass should compare the forward brake against rapid reversals, shell pressure at both sizes, waist accessibility, dodge timing, and whether occupied landing checks leave enough pressure in crowds. Evaluate temperaments and the decision interval with several moving targets and check performance with a full debris budget.

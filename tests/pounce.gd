@@ -9,6 +9,7 @@ func run():
 	await physics_frame
 	var spawn = current_scene.get_node("Spawner")
 	var player = current_scene.get_node("Player")
+	var healthy_takeoff := 0
 	for mode in ["hit","dodge","injured","interrupt"]:
 		player.position = Vector3.ZERO
 		player.health = 100
@@ -50,10 +51,22 @@ func run():
 			assert(states.has("Wind-up") and states.has("Landing") and states.has("Recovery"))
 			assert(lowest < 0.65 and peak > 1.0)
 			assert(player.health == (100 if mode=="dodge" else 88))
+			if mode=="hit":
+				healthy_takeoff = takeoff
+				assert(takeoff>=20 and takeoff<26)
+				assert(s.attack.destination.distance_to(s.attack.origin)>1.4)
 			if mode=="injured":
-				assert(takeoff>=28 and s.attack.strength<1)
+				assert(takeoff>healthy_takeoff and s.attack.strength<1)
 		s.queue_free()
 		await physics_frame
+	var close = spawn.create(Vector3(1.6,0,0))
+	for i in 35:
+		await physics_frame
+		if close.attack.state=="Pounce":
+			break
+	assert(close.attack.state=="Pounce" and close.attack.duration>=0.18 and close.attack.duration<0.23)
+	close.queue_free()
+	await physics_frame
 	player.position=Vector3(6,0,0)
 	var blocked = spawn.create(Vector3(9.95,0,0))
 	blocked.attack_range = 5

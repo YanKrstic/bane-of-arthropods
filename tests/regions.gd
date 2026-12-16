@@ -43,5 +43,21 @@ func run():
 	sweep.scan(spider.get_world_3d().direct_space_state, [spider], front,
 		front-Vector3.RIGHT*0.1, back-Vector3.RIGHT*0.1, front, back, 0.02, 2, true)
 	assert(sweep.events.filter(func(e): return e.result == "Body").size() == 1)
+	spider.queue_free()
+	await physics_frame
+	var light_exit := 0.0
+	var light_recoil := 0.0
+	for k in [0.85,1.15]:
+		spider = spawn.create(Vector3(0,0,-3),k)
+		cross_section(spider, 0, 10)
+		assert(sweep.retained < 0.48 and sweep.pressure(Vector3.RIGHT,Vector3.RIGHT)>1)
+		assert(sweep.pressure(Vector3.LEFT,Vector3.LEFT)==0)
+		if k<1:
+			light_exit = sweep.exit_speed
+			light_recoil = spider.recoil.length()
+		else:
+			assert(sweep.exit_speed < light_exit and spider.recoil.length() < light_recoil)
+		spider.queue_free()
+		await physics_frame
 	print("PASS regions")
 	quit()

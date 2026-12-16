@@ -5,25 +5,37 @@ const Leg = preload("res://spider/leg.gd")
 @export var climb_factor := 0.85
 @export var climb_minimum := 5
 var traversal := preload("res://spider/traversal.gd").new()
-@export var pace := 1.85
+@export var pace := 2.3
 @export var clearance := 0.83
 @export var stride := 0.56
-@export var step_time := 0.19
+@export var step_time := 0.16
 const Damage = preload("res://spider/damage.gd")
 @export_range(0.85,1.15) var size_factor := 1.0
 @export_range(0.85,1.2) var speed_factor := 1.0
 var bridge_height := 0.12
+@export_group("Temperament")
+## Directly placed spiders use these values. G spawns sample the spawner ranges.
+@export_range(0,1) var aggression := 1.0
+@export_range(0,1) var retreat_chance := 0.0
+@export_range(0,1) var circle_chance := 0.0
+@export_range(0,1) var persistence := 1.0
+@export_range(0.75,1) var engagement := 1.0
+@export_range(0.2,1.5) var decision_interval := 0.65
+@export_range(0.1,0.5) var stagger_time := 0.22
+@export_range(0.3,2) var retreat_time := 0.85
 @export_group("Pounce")
 @export_range(3,8) var pounce_minimum := 5
 @export_range(1.5,4.0) var attack_range := 2.85
-@export_range(0.25,0.45) var windup_time := 0.34
+@export_range(0.25,0.45) var windup_time := 0.29
 @export_range(0.15,0.75) var jump_height := 0.42
-@export_range(3,10) var jump_speed := 5.9
+@export_range(3,10) var jump_speed := 7.0
+@export_range(0.14,0.32) var minimum_flight := 0.19
 ## How much of the original wind-up aim to retain at launch.
 @export_range(0,1) var commitment := 0.55
-@export_range(0.2,1) var landing_recovery := 0.42
+@export_range(0.2,1) var landing_recovery := 0.36
+var behavior := preload("res://spider/behavior.gd").new()
 var attack := preload("res://spider/attack.gd").new()
-@export var bite_interval := 1.2
+@export var bite_interval := 1.05
 @export var bite_damage := 12
 @export_range(0.42,0.6) var contact_radius := 0.51
 @export_group("Limb impacts")
@@ -36,6 +48,9 @@ var attack := preload("res://spider/attack.gd").new()
 @export_range(0.02, 0.15) var joint_compliance := 0.10
 @export_group("Body impacts")
 @export_range(8, 32, 0.1) var body_sever_speed := 14.0
+@export_range(0.6,1.6) var base_mass := 1.0
+var effective_mass := 1.0
+var compression := 0.0
 var recoil := Vector3.ZERO
 var waist: Node3D
 var warning_mark: MeshInstance3D
@@ -57,10 +72,13 @@ func _ready():
 	add_to_group("spiders")
 	# Bake dimensions once. Never scale the traversal frame or top-level legs.
 	var k := size_factor
+	effective_mass = clampf(base_mass*k*k,0.65,1.65)
 	clearance *= k
 	stride *= k
 	pace *= speed_factor
-	attack.timing = randf_range(0.94,1.06)
+	step_time *= clampf(k/speed_factor,0.76,1.15)
+	attack.timing = randf_range(0.96,1.04)*lerpf(1.15,0.96,aggression)
+	attack.interval = randf_range(0.94,1.06)*lerpf(1.17,0.94,aggression)
 	thorax = Forms.orb(self,Vector3.ZERO,0.51*k,Color("752940"))
 	abdomen = Forms.orb(self, Damage.ABDOMEN*k, 0.54*k, Color("361d3d"))
 	warning_mark = Forms.box(abdomen,Vector3(0,0.49,0)*k,Vector3(0.17,0.1,0.42)*k,Color("ef5d42"))
@@ -93,10 +111,13 @@ func strike(id: int, force: float, v: Vector3, contact := Vector3.INF):
 		if force > body_sever_speed:
 			Damage.Debris.retire(self, v, true)
 			return "Split"
-		return "Glance"
-	if id == Damage.FRONT or id == Damage.REAR:
-		recoil = v.limit_length(12) * 0.012
-		return "Body"
+	if id in [Damage.FRONT, Damage.REAR, Damage.WAIST]:
+		# Keep the supporting anchor fixed. The body and its capsules yield
+		# together while the planted legs flex to take the load.
+		recoil = v.limit_length(12) * (0.013/effective_mass)
+		compression = minf(force*0.009/effective_mass,0.14)
+		behavior.hurt(self,force,false)
+		return "Glance" if id == Damage.WAIST else "Body"
 	for leg in legs:
 		if leg.index != id:
 			continue
@@ -110,18 +131,28 @@ func strike(id: int, force: float, v: Vector3, contact := Vector3.INF):
 		imbalance = 0
 		for remaining in legs:
 			imbalance += remaining.side/4
-		if legs.size() < 3:
-			state = "Down"
-			attack.state = "Incapacitated"
-			for survivor in legs:
-				place(survivor)
-				survivor.lift()
-			motion = Vector3.ZERO
+		recoil = v.limit_length(12)*(0.007/effective_mass)
+		if legs.size()<3:
+			if attack.state!="Pounce":
+				collapse()
+		else:
+			behavior.hurt(self,force,true)
 		return "Sever"
 	return "Miss"
 
+func collapse():
+	state = "Down"
+	attack.state = "Incapacitated"
+	behavior.state = "Down"
+	behavior.timer = 0
+	for survivor in legs:
+		place(survivor)
+		survivor.lift()
+	motion = Vector3.ZERO
+
 func _physics_process(dt):
-	recoil = recoil.lerp(Vector3.ZERO, 1-exp(-12*dt))
+	recoil *= exp(-10*dt/sqrt(effective_mass))
+	compression *= exp(-8*dt)
 	if state=="Down":
 		position = position.lerp(anchor+up*(0.68*size_factor)+recoil,1-exp(-6*dt))
 		for leg in legs:
@@ -129,12 +160,20 @@ func _physics_process(dt):
 		Damage.sync(self, dt)
 		return
 	cooldown -= dt
-	var attacking := attack.tick(self, dt)
+	behavior.tick(self,dt)
+	var attacking := behavior.state=="Pursuit" and attack.tick(self, dt)
+	if legs.size()<3 and attack.state!="Pounce":
+		collapse()
 	var charge := 0.0
 	if attack.state == "Wind-up":
 		charge = clampf(attack.elapsed/attack.duration,0,1)
 	warning_mark.scale.x = 1.0 + 2.2*charge
-	warning_mark.material_override.albedo_color = Color("ef5d42").lerp(Color("fff087"),charge)
+	var tint := Color("ef5d42").lerp(Color("fff087"),charge)
+	if behavior.state=="Retreat":
+		tint = Color("78eaff")
+	elif behavior.state=="Stagger":
+		tint = Color.WHITE
+	warning_mark.material_override.albedo_color = tint
 	if attacking:
 		Damage.sync(self, dt)
 		return
@@ -142,6 +181,8 @@ func _physics_process(dt):
 	var wish := offset.normalized()
 	if offset.length()<0.32+1.13*size_factor and absf(player.position.y-anchor.y)<0.7:
 		wish = Vector3.ZERO
+	if behavior.state!="Pursuit":
+		wish = behavior.steer(offset.normalized())
 	for other in get_tree().get_nodes_in_group("spiders"):
 		if other != self:
 			var away: Vector3 = position-other.position
@@ -149,7 +190,13 @@ func _physics_process(dt):
 	# Keep bodies outside the player even when crowded from behind.
 	if offset.length()<0.32+0.93*size_factor and absf(player.position.y-anchor.y)<0.7:
 		var toward := offset.normalized()
-		wish = wish.slide(toward)-toward*minf(1,(0.32+0.93*size_factor-offset.length())*6)
+		var repel := minf(1,(0.32+0.93*size_factor-offset.length())*6)
+		wish = wish.slide(toward)+toward*minf(-repel,wish.dot(toward))
+	if behavior.state=="Stagger":
+		wish = Vector3.ZERO
+	elif behavior.state!="Pursuit" and not behavior.safe(self,wish):
+		behavior.resume(self)
+		wish = Vector3.ZERO
 	limp += dt*10
 	var capacity := legs.size()/8.0
 	var speed := pace*capacity*(1-absf(imbalance)*0.25)*(1-(1-capacity)*0.5*sin(limp))
@@ -163,12 +210,14 @@ func ray(a: Vector3, b: Vector3) -> Dictionary:
 
 func align_body(dt: float):
 	var forward := motion.slide(up)
+	if behavior.state in ["Retreat","Reposition"]:
+		forward = (player.position-anchor).slide(up)
 	if forward.length()<0.1:
 		forward = (-basis.z).slide(up)
 	if forward.length()>0.01:
-		basis = basis.slerp(Basis.looking_at(forward.normalized(),up),1-exp(-9*dt)).orthonormalized()
+		basis = basis.slerp(Basis.looking_at(forward.normalized(),up),1-exp(-9*dt/sqrt(effective_mass))).orthonormalized()
 	var loss := 1-legs.size()/8.0
-	var height := clearance-loss*size_factor*(0.24+0.13*sin(limp))
+	var height := clearance-compression-loss*size_factor*(0.24+0.13*sin(limp))
 	# Blend in the stance across steps, excluding feet on a different face.
 	var stance := Vector3.ZERO
 	var count := 0

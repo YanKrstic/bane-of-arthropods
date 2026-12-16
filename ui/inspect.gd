@@ -62,11 +62,24 @@ func draw(canvas, enemies: Array):
 	rows += "\nBlade %.1f    Cut %.1f    Pierce %.1f m/s" % [sweep.speed, sweep.cut_speed, sweep.pierce_speed]
 	rows += "\n%s   %s   %s   %.1f m/s" % [sweep.last_type, sweep.last_region, sweep.last_result, sweep.last_strength]
 	rows += "\nArm %.1f%%    Resistance %.0f%%" % [sword.arm_extension*100, sword.drag_loss*100]
+	rows += "\nExit %.1f m/s    Last loss %.0f%%    Severed %d" % [sweep.exit_speed,100*sweep.last_loss,sword.swing_cuts]
 	var tree := hud.get_tree()
 	rows += "\nCorpse pieces %d    Debris total %d" % [tree.get_node_count_in_group("corpses"),tree.get_node_count_in_group("debris")]
 	rows += "\nLegs      Size / pace     m/s    State      Leg / waist"
 	var px := screen(camera.global_position-camera.basis.z*10).distance_to(screen(camera.global_position-camera.basis.z*10+camera.basis.x))
-	for s in enemies:
+	var panel := Vector2(canvas.size.x-356,20)
+	if enemies:
+		hud.draw_rect(Rect2(panel,Vector2(334,38+enemies.size()*42)),Color("101928de"))
+		canvas.label(panel+Vector2(12,22),"Mass    Temperament    /    Behavior    /    Attack",14,AQUA)
+	for index in enemies.size():
+		var s = enemies[index]
+		var at := panel+Vector2(12,44+index*42)
+		var color := GOLD if s.behavior.state=="Stagger" else AQUA if s.behavior.state=="Retreat" else Color.WHITE
+		canvas.label(at,"%d   %.2f×   %s   /   %s %.2f   /   %s" % [
+			index+1,s.effective_mass,s.behavior.profile(s),s.behavior.state,s.behavior.timer,s.attack.state],13,color)
+		canvas.label(at+Vector2(16,17),"Agg %.2f    Retreat %.2f    Circle %.2f    Persist %.2f" % [
+			s.aggression,s.retreat_chance,s.circle_chance,s.persistence],12,Color("b8c8dc"))
+		canvas.label(screen(s.position)+Vector2(-8,-40),"#%d" % (index+1),16,color)
 		var mask := ""
 		for i in 8:
 			mask += str(i+1) if s.parts.has(i*2) else "-"
@@ -101,7 +114,7 @@ func draw(canvas, enemies: Array):
 			hud.draw_circle(screen(leg.desired),6,GOLD,false,2)
 			hud.draw_circle(screen(leg.foot),4,GREEN if leg.planted else GOLD)
 			hud.draw_circle(screen(leg.knee),3,PINK)
-	hud.draw_rect(Rect2(22,98,410,272+enemies.size()*20),Color("101928de"))
+	hud.draw_rect(Rect2(22,98,410,292+enemies.size()*20),Color("101928de"))
 	canvas.label(Vector2(35,120),"Targets / sweep     Feet     Normals     Hitboxes",14)
 	for i in 4:
 		hud.draw_line(Vector2([35,160,205,280][i],126),Vector2([147,193,267,345][i],126),[GOLD,GREEN,AQUA,PINK][i],2)

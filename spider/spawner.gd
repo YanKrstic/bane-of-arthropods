@@ -8,6 +8,13 @@ const Spider = preload("res://spider/spider.tscn")
 @export_range(0.85,1.15) var max_size := 1.15
 @export_range(0.85,1.20) var min_speed := 0.85
 @export_range(0.85,1.20) var max_speed := 1.20
+@export_group("Temperament ranges")
+## Each pair is sampled independently, once per successful spawn.
+@export var aggression := Vector2(0.12,1.0)
+@export var retreat_chance := Vector2(0.04,0.95)
+@export var circle_chance := Vector2(0,0.65)
+@export var persistence := Vector2(0.25,1)
+@export var engagement := Vector2(0.8,1)
 @onready var player = $"../Player"
 @export_group("Aftermath")
 @export_range(0.1,60,0.1) var debris_lifetime := 18.0
@@ -52,11 +59,20 @@ func spawn():
 			if enemy.position.distance_to(hit.position+Vector3.UP*0.83*k)<1.78*(k+enemy.size_factor):
 				clear = false
 		if clear:
-			return create(hit.position,k,randf_range(min_speed,max_speed))
+			return create(hit.position,k,randf_range(min_speed,max_speed),true)
 	return null
 
-func create(at: Vector3, size_factor := 1.0, speed_factor := 1.0):
+func sample(bounds: Vector2, low := 0.0) -> float:
+	return clampf(randf_range(bounds.x,bounds.y),low,1.0)
+
+func create(at: Vector3, size_factor := 1.0, speed_factor := 1.0, vary_traits := false):
 	var spider = Spider.instantiate()
+	if vary_traits:
+		spider.aggression = sample(aggression)
+		spider.retreat_chance = sample(retreat_chance)
+		spider.circle_chance = sample(circle_chance)
+		spider.persistence = sample(persistence)
+		spider.engagement = sample(engagement,0.75)
 	spider.size_factor = size_factor
 	spider.speed_factor = speed_factor
 	spider.player = player

@@ -14,6 +14,8 @@ func run():
 		await physics_frame
 	for mode in [false,true]:
 		if mode:
+			example.aggression = 0.0
+			example.retreat_chance = 1.0
 			var sword = current_scene.get_node("Player/Sword")
 			sword.grip(true)
 			example.strike(0, 5, Vector3.RIGHT)

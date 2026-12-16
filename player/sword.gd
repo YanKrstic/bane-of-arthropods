@@ -42,6 +42,16 @@ var stance := "Guard"
 @export_range(0.1, 3) var piercing_effectiveness := 1.85
 @export_range(0.0, 0.85) var impact_resistance := 0.52
 @export_range(0.0, 1.5) var feedback_intensity := 0.85
+@export_range(0,0.95) var sever_energy_loss := 0.62
+@export_range(0,0.95) var push_energy_loss := 0.28
+@export_range(0,0.99) var shell_energy_loss := 0.94
+@export_range(0.03,0.25) var impact_recovery := 0.10
+var recovery_left := 0.0
+var resistance_axis := Vector3.ZERO
+var speed_budget := INF
+var redirected := false
+var swing_cuts := 0
+var swing_axis := Vector3.ZERO
 var drag_loss := 0.0
 var sweep := preload("res://combat/sweep.gd").new()
 # Pose components are local yaw in radians and wrist extension in metres.
@@ -182,23 +192,108 @@ func follow_target(dt: float):
 	var limit := deg_to_rad(half_angle_degrees)
 	pose = pose.clamp(Vector2(-limit, min_extension), Vector2(limit, max_extension))
 
+func endpoints(target: Vector2, elevation: float, frame: Transform3D) -> Array:
+	var axis := blade_axis(target.x,elevation)
+	var start := wrist_at(target,elevation)+axis*GUARD_OFFSET
+	return [frame*start, frame*(start+axis*blade_length)]
+
+func brake(player, drive: Vector3, local_speed: float, base_delta: Vector3, tip_delta: Vector3, dt: float, fresh_input: bool):
+	drag_loss = 0
+	recovery_left = maxf(0,recovery_left-dt)
+	if not player.in_combat or drive.dot(resistance_axis)<0:
+		recovery_left = 0
+		speed_budget = INF
+	redirected = redirected or fresh_input
+	if player.in_combat and local_speed > 0.001:
+		drag_loss = clampf(impact_resistance*sweep.pressure(base_delta,tip_delta),0,0.96)
+		# A held target may finish the stroke but cannot recharge a spent
+		# swing through spring catch-up. Reversal releases the brake.
+		if speed_budget < INF:
+			var recover := 1.0-recovery_left/impact_recovery
+			var cap := lerpf(speed_budget, 3.6, smoothstep(0,1,recover))
+			if redirected:
+				# Open the brake progressively when the player steers
+				# through a cut. Avoid a jump back to maximum drive.
+				cap = lerpf(cap,maxf(cap,local_speed),smoothstep(0.4,1.0,recover))
+				if recovery_left==0:
+					speed_budget = INF
+			drag_loss = maxf(drag_loss,1.0-cap/local_speed)
+
+func track_swing(player, drive: Vector3, local_speed: float):
+	if not player.in_combat or local_speed < 0.05 or swing_axis.dot(drive)<0:
+		swing_cuts = 0
+	if local_speed > 0.05:
+		swing_axis = drive.normalized()
+	for event in sweep.events:
+		if event.result in ["Sever","Kill"]:
+			swing_cuts += 1
+	if sweep.resisted and sweep.retained < 0.8:
+		redirected = false
+		resistance_axis = drive.normalized()
+		recovery_left = impact_recovery
+		speed_budget = maxf(0.5,minf(sweep.exit_speed,local_speed*sweep.retained))
+	if local_speed < 0.05 and pose.distance_to(goal) < 0.002:
+		manipulated = false
+		speed_budget = INF
+
+func resolve_motion(old_pose: Vector2, old_pitch: float, dt: float, fresh_input: bool):
+	var player = get_parent()
+	var proposal := endpoints(pose,pitch,Transform3D.IDENTITY)
+	# Overflow is another angular drive, so resistance must also spend
+	# that part of the stroke. Ground locomotion always runs at full speed.
+	var turn: float = player.overflow
+	var prior := global_basis.rotated(Vector3.UP,turn)
+	var base_delta: Vector3 = global_basis*proposal[0]-prior*previous[2]
+	var tip_delta: Vector3 = global_basis*proposal[1]-prior*previous[3]
+	var movement := tip_delta if tip_delta.length_squared()>base_delta.length_squared() else base_delta
+	var local_speed := movement.length()/dt
+	# Compare signed joint travel. World tip direction alone reverses
+	# during a single wide arc, even when the cursor has stopped.
+	var drive := Vector3((pose.x-old_pose.x+turn)*blade_length,pose.y-old_pose.y,(pitch-old_pitch)*blade_length)
+	brake(player,drive,local_speed,base_delta,tip_delta,dt,fresh_input)
+	pose = old_pose.lerp(pose,1.0-drag_loss)
+	pitch = lerpf(old_pitch,pitch,1.0-drag_loss)
+	var candidate := pose
+	var elevation := pitch
+	var frame := global_transform
+	var path := func(time: float, fraction: float):
+		var interpolated: Transform3D = previous[5].interpolate_with(frame,time)
+		if turn!=0:
+			interpolated.basis = prior.rotated(Vector3.UP,-turn*(1.0-drag_loss)*fraction)
+		return endpoints(old_pose.lerp(candidate,fraction),lerpf(old_pitch,elevation,fraction),interpolated)
+	var final: Array = path.call(1.0,1.0)
+	var driven: bool = (manipulated and local_speed > push_speed) or player.overflow != 0
+	sweep.cut_gain = cutting_effectiveness
+	sweep.pierce_gain = piercing_effectiveness
+	sweep.cut_loss = sever_energy_loss
+	sweep.push_loss = push_energy_loss
+	sweep.shell_loss = shell_energy_loss
+	var progress := sweep.scan(get_world_3d().direct_space_state, get_tree().get_nodes_in_group("spiders"),
+		to_global(Vector3(0.25,attack_height,0)), previous[0], previous[1], final[0], final[1], dt, minimum_speed,
+		player.in_combat and (pitch < old_pitch or (pitch == 0 and driven)), push_speed, global_position.y - previous[4], path)
+	pose = old_pose.lerp(candidate,progress)
+	pitch = lerpf(old_pitch,elevation,progress)
+	drag_loss = 1.0-(1.0-drag_loss)*progress
+	if turn!=0:
+		player.overflow = turn*(1.0-drag_loss)
+		player.reference_yaw = wrapf(player.reference_yaw+turn-player.overflow,-PI,PI)
+		player.rotation.y = player.reference_yaw
+	rate *= minf(1.0-drag_loss,sweep.retained)
+	pitch_rate *= minf(1.0-drag_loss,sweep.retained)
+	track_swing(player,drive,local_speed)
+
 func _physics_process(dt: float):
 	var player = get_parent()
+	var fresh_input := last_mouse != get_viewport().get_mouse_position()
 	update_target(player.camera, player.in_combat, dt)
 	var old_pose := pose
-	follow_target(dt)
 	var old_pitch := pitch
+	follow_target(dt)
 	follow_pitch(player.in_combat, dt)
-	drag_loss = 0
-	if player.in_combat and sweep.loads and previous:
-		var proposed := blade_axis(pose.x,pitch)
-		var base := wrist_at(pose,pitch)+proposed*GUARD_OFFSET
-		var base_delta: Vector3 = global_basis*(base-previous[2])
-		var tip_delta: Vector3 = global_basis*(base+proposed*blade_length-previous[3])
-		drag_loss = impact_resistance*sweep.pressure(base_delta,tip_delta)
-		pose = old_pose.lerp(pose,1.0-drag_loss)
-		pitch = lerpf(old_pitch,pitch,1.0-drag_loss)
-		rate *= 1.0-drag_loss*0.55
+	if previous:
+		resolve_motion(old_pose,old_pitch,dt,fresh_input)
+	if player.in_combat and pitch>0:
+		stance = "Descending"
 	var axis := blade_axis(pose.x, pitch)
 	var wrist := solve_arm(pose, pitch)
 	Forms.link(handle, wrist-axis*0.14, wrist+axis*GUARD_OFFSET)
@@ -207,18 +302,6 @@ func _physics_process(dt: float):
 	var end := start + axis * blade_length
 	Forms.link(guard, start-crossbar, start+crossbar)
 	Forms.link(blade, start, end)
-	var a := to_global(start)
-	var b := to_global(end)
 	if previous:
-		var local_speed: float = maxf(start.distance_to(previous[2]), end.distance_to(previous[3]))/dt
 		vertical_speed = (end.y - previous[3].y)/dt
-		var descending := pitch < old_pitch
-		var driven: bool = (manipulated and local_speed > push_speed) or player.overflow != 0
-		sweep.cut_gain = cutting_effectiveness
-		sweep.pierce_gain = piercing_effectiveness
-		sweep.scan(get_world_3d().direct_space_state, get_tree().get_nodes_in_group("spiders"),
-			to_global(Vector3(0.25,attack_height,0)), previous[0], previous[1], a, b, dt, minimum_speed,
-			player.in_combat and (descending or (pitch == 0 and driven)), push_speed, global_position.y - previous[4])
-		if local_speed < 0.05 and pose.distance_to(goal) < 0.002:
-			manipulated = false
-	previous = [a, b, start, end, global_position.y]
+	previous = [to_global(start),to_global(end),start,end,global_position.y,global_transform]

@@ -137,7 +137,14 @@ func run():
 	spider = spawner.create(Vector3(0,0,-2.2))
 	spider.set_physics_process(false)
 	aim(sword, -1.2, 2.2)
-	await settle()
+	var caught := false
+	for frame in 32:
+		await physics_frame
+		assert(sword.previous[1].distance_to(sword.sweep.traces.back()[1])<0.0001)
+		if sword.sweep.events and sword.sweep.events[0].result=="Sever":
+			assert(sword.sweep.retained<0.73 and absf(sword.rate.x)<8)
+			caught = true
+	assert(caught)
 	print("sweep legs ",spider.legs.size())
 	assert(spider.legs.size()<8)
 	var remaining: int = spider.legs.size()
@@ -164,6 +171,8 @@ func run():
 	assert(sword.sweep.last_type == "Pierce")
 	assert(spider.recoil.length() > 0.08 and not spider.is_queued_for_deletion())
 	aim(sword, 0, 0.4)
+	await settle(3)
+	assert(sword.pose.y < sword.max_extension-0.2)
 	await settle()
 	assert(absf(sword.pose.y - sword.min_extension) < 0.001)
 	grip(false)
@@ -177,7 +186,34 @@ func run():
 	spider.set_physics_process(false)
 	aim(sword, 1.0, 2.3)
 	await settle()
-	print("close swing ", sword.sweep.last_region, " ", sword.sweep.last_result)
+	print("screened swing ", sword.sweep.last_region, " ", sword.sweep.last_result)
+	assert(is_instance_valid(spider) and spider.legs.size() in range(1,8))
+	var left: int = spider.legs.size()
+	await settle(80)
+	assert(spider.legs.size()==left and sword.pose.distance_to(sword.goal)<0.01)
+	spider.queue_free()
+	grip(false)
+	await settle()
+	# Hit the exposed bridge from above between the two shells.
+	player.rotation.y = 0
+	aim(sword,0,2.3)
+	spider = spawner.create(Vector3(0.94,0,-2.35),1.15)
+	spider.set_physics_process(false)
+	spider.rotation.y = -PI/2
+	# Clear the near legs and keep the four on the far side.
+	for id in [1,3,5,7]:
+		spider.strike(id,12,Vector3.RIGHT)
+	for leg in spider.legs:
+		spider.place(leg)
+		leg.foot = leg.desired
+		leg.solve(spider.transform,0,spider.step_time)
+	spider.Damage.sync(spider)
+	grip(true)
+	for frame in 32:
+		await physics_frame
+		if sword.sweep.events:
+			print(sword.sweep.events)
+	print("open waist ", sword.sweep.last_region, " ", sword.sweep.last_result, " ", sword.sweep.last_strength)
 	assert(sword.sweep.last_result == "Split" and not is_instance_valid(spider))
 	grip(false)
 	print("PASS controls")

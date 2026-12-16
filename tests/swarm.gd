@@ -18,6 +18,10 @@ func run():
 	var count := get_nodes_in_group("spiders").size()
 	print("spawned ",count)
 	assert(count==spawner.limit and spawner.spawn()==null)
+	var traits := {}
+	for spider in get_nodes_in_group("spiders"):
+		traits[spider.get_instance_id()] = spider.aggression
+	assert(traits.values().min()<0.5 and traits.values().max()>0.7)
 	var max_dist := 0.0
 	var max_leg := 0.0
 	var worst_dt := 0.0
@@ -26,6 +30,7 @@ func run():
 		await physics_frame
 		worst_dt = maxf(worst_dt,(Time.get_ticks_usec()-t)/1000.0)
 		for s in get_nodes_in_group("spiders"):
+			assert(s.aggression==traits[s.get_instance_id()])
 			assert(s.position.is_finite() and s.position.y>0 and s.position.y<5)
 			for leg in s.legs:
 				max_leg = maxf(max_leg,leg.hip.distance_to(leg.foot))
