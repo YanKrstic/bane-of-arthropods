@@ -50,7 +50,7 @@ func run():
 	for k in [0.85,1.15]:
 		spider = spawn.create(Vector3(0,0,-3),k)
 		cross_section(spider, 0, 10)
-		assert(sweep.retained < 0.48 and sweep.pressure(Vector3.RIGHT,Vector3.RIGHT)>1)
+		assert(sweep.retained < 0.57 and sweep.pressure(Vector3.RIGHT,Vector3.RIGHT)>1)
 		assert(sweep.pressure(Vector3.LEFT,Vector3.LEFT)==0)
 		if k<1:
 			light_exit = sweep.exit_speed

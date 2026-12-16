@@ -40,12 +40,12 @@ var stance := "Guard"
 @export_group("Impact")
 @export_range(0.1, 2) var cutting_effectiveness := 1.0
 @export_range(0.1, 3) var piercing_effectiveness := 1.85
-@export_range(0.0, 0.85) var impact_resistance := 0.52
+@export_range(0.0, 0.85) var impact_resistance := 0.45
 @export_range(0.0, 1.5) var feedback_intensity := 0.85
-@export_range(0,0.95) var sever_energy_loss := 0.62
+@export_range(0,0.95) var sever_energy_loss := 0.50
 @export_range(0,0.95) var push_energy_loss := 0.28
-@export_range(0,0.99) var shell_energy_loss := 0.94
-@export_range(0.03,0.25) var impact_recovery := 0.10
+@export_range(0,0.99) var shell_energy_loss := 0.85
+@export_range(0.03,0.25) var impact_recovery := 0.075
 var recovery_left := 0.0
 var resistance_axis := Vector3.ZERO
 var speed_budget := INF
@@ -151,6 +151,7 @@ func update_target(camera: Camera3D, active: bool, dt: float):
 	if not active:
 		goal = READY.clamp(Vector2(-limit, min_extension), Vector2(limit, max_extension))
 		return
+	var player = get_parent()
 	var local := to_local(cursor_world)
 	var radius := Vector2(local.x, local.z).length()
 	var extension := clampf(inverse_lerp(inner_radius, outer_radius, radius), 0, 1)
@@ -164,17 +165,22 @@ func update_target(camera: Camera3D, active: bool, dt: float):
 		if mouse != last_mouse and old_hit != null:
 			var old := to_local(old_hit)
 			if old.length_squared() - attack_height * attack_height > 0.16 ** 2:
-				drag = angle_difference(atan2(old.x, -old.z), request)
-				if absf(drag) > PI/2:
-					drag = 0
-		if local.z > 0 and absf(local.x) < maxf(0.14, radius * 0.12):
-			request = -PI if goal.x < 0 else PI
+				var old_angle := atan2(old.x, -old.z)
+				drag = angle_difference(old_angle,request)
+				if absf(old_angle)<=limit and absf(request)>limit:
+					# A fast flick across the sector can span more than half a turn.
+					drag = request-old_angle
+		# Hold the chosen side for tiny movements across the rear seam.
+		var margin := deg_to_rad(player.overflow_margin_degrees)
+		if PI-absf(request)<margin and absf(drag)<2*margin:
+			request = -PI if goal.x<0 else PI
 			drag = 0
-		var player = get_parent()
-		player.turn_at_limit(request, drag, pose.x, limit, dt)
+		player.turn_at_limit(request,drag,limit,dt)
 		goal.x = clampf(request - player.overflow, -limit, limit)
 		if mouse != last_mouse and (local.z <= 0 or player.overflow != 0):
 			manipulated = true
+	else:
+		player.pending_turn = 0
 	last_mouse = mouse
 
 func follow_target(dt: float):
@@ -262,7 +268,13 @@ func resolve_motion(old_pose: Vector2, old_pitch: float, dt: float, fresh_input:
 			interpolated.basis = prior.rotated(Vector3.UP,-turn*(1.0-drag_loss)*fraction)
 		return endpoints(old_pose.lerp(candidate,fraction),lerpf(old_pitch,elevation,fraction),interpolated)
 	var final: Array = path.call(1.0,1.0)
-	var driven: bool = (manipulated and local_speed > push_speed) or player.overflow != 0
+	# Keep sweeping the complete world path, but passive alignment alone
+	# cannot start a hit or boost a simultaneous arm movement.
+	sweep.drive_limit = INF
+	if turn!=0 and not player.turning_input:
+		var arm := endpoints(candidate,elevation,Transform3D.IDENTITY)
+		sweep.drive_limit = maxf(arm[0].distance_to(previous[2]),arm[1].distance_to(previous[3]))/dt
+	var driven: bool = (manipulated and minf(local_speed,sweep.drive_limit)>push_speed) or (turn!=0 and player.turning_input)
 	sweep.cut_gain = cutting_effectiveness
 	sweep.pierce_gain = piercing_effectiveness
 	sweep.cut_loss = sever_energy_loss
@@ -276,6 +288,7 @@ func resolve_motion(old_pose: Vector2, old_pitch: float, dt: float, fresh_input:
 	drag_loss = 1.0-(1.0-drag_loss)*progress
 	if turn!=0:
 		player.overflow = turn*(1.0-drag_loss)
+		player.pending_turn -= player.overflow
 		player.reference_yaw = wrapf(player.reference_yaw+turn-player.overflow,-PI,PI)
 		player.rotation.y = player.reference_yaw
 	rate *= minf(1.0-drag_loss,sweep.retained)

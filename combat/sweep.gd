@@ -9,6 +9,7 @@ var speed := 0.0
 var last_strength := 0.0
 var last_result := "No contact"
 
+var drive_limit := INF
 var cut_gain := 1.0
 var pierce_gain := 1.0
 var cut_speed := 0.0
@@ -50,9 +51,9 @@ func effective_velocity(v: Vector3, axis: Vector3, along: float, part: Dictionar
 
 # Fraction of kinetic energy removed at contact. The remaining speed
 # scales with the square root. Keep this separate from sustained pressure.
-var cut_loss := 0.62
+var cut_loss := 0.50
 var push_loss := 0.28
-var shell_loss := 0.94
+var shell_loss := 0.85
 var retained := 1.0
 var last_loss := 0.0
 var exit_speed := 0.0
@@ -109,7 +110,7 @@ func first_hit(space, targets: Array, shoulder: Vector3, start: Array, end: Arra
 			# near end of the blade first, independent of dictionary order.
 			if t == time and along >= earliest.along:
 				continue
-			var impact := effective_velocity(base_v.lerp(tip_v,along),axis,along,part,pair[1])
+			var impact := effective_velocity(base_v.lerp(tip_v,along).limit_length(drive_limit*retained),axis,along,part,pair[1])
 			if impact.length() < (threshold if part.id < 0 else push_threshold):
 				continue
 			if blocked(space,shoulder,hilt) or blocked(space,hilt,pair[0]) or blocked(space,pair[0],pair[1]):

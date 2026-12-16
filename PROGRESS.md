@@ -108,3 +108,8 @@ Godot 4.6.1 Linux passed all 19 headless suites, editor import, 120-frame startu
 - The 12-spider fixed-step run observed a worst interval of 6.34 ms. The revised landing check reduced damage from 588 to 192 in the 580-tick observation with a stationary target. This is one seeded scenario and gives no sustained rendering or balance guarantee.
 
 No pending implementation stage. The model uses sampled contacts, a scalar speed budget along the proposed pose and compliant pressure. Shallow grazes, visual overlap under continued pressure or player translation, and crowd overlap remain possible. Retreat and repositioning depend on gentle local footing. The next manual pass should compare the forward brake against rapid reversals, shell pressure at both sizes, waist accessibility, dodge timing, and whether occupied landing checks leave enough pressure in crowds. Evaluate temperaments and the decision interval with several moving targets and check performance with a full debris budget.
+
+## Minor combat responsiveness
+Overflow now starts from cursor demand at 720°/s. A flick finishes its remaining angle unless reversed or released. Passive alignment cannot arm a hit by itself. Sever and shell losses are 0.50 and 0.85, recovery 0.075 s and pressure resistance 0.45.
+
+Godot 4.6.1 passed 120-frame startup and brake, stance, momentum, regions, sweep, impact and controls. The old fixed speed assertion failed and now checks retained energy and angular speed against tuning. The fast cursor sweep removed two legs. At 11 m/s the next contact deflected at 7.89 m/s. A HUD UID warning fell back to the script path. Manual flick and resistance feel remain unverified.

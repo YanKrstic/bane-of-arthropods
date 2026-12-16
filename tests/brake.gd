@@ -40,5 +40,23 @@ func run():
 	assert(sword.swing_cuts==0 and is_equal_approx(yaw,player.rotation.y))
 	await settle()
 	assert(sword.pose.distance_to(sword.goal)<0.001)
+	# A single flick starts turning before the arm reaches its limit.
+	aim(sword,2.6,2.4)
+	await physics_frame
+	assert(is_equal_approx(player.overflow,max_turn) and sword.pose.x<limit-0.2)
+	await settle(10)
+	assert(absf(angle_difference(yaw,player.rotation.y)+2.6-limit)<0.001)
+	await settle()
+	# With the arm settled, a pending turn still sweeps but adds no damage.
+	aim(sword,limit+0.8,2.4)
+	await physics_frame
+	var next: Vector3 = sword.previous[1].rotated(Vector3.UP,-0.1)
+	dummy.parts[1] = {"a":next,"b":next,"id":1,"radius":0.02}
+	await physics_frame
+	assert(player.overflow>0 and sword.sweep.events.is_empty() and dummy.parts.has(1))
+	yaw = player.rotation.y
+	aim(sword,limit+0.2,2.4)
+	await settle(5)
+	assert(player.rotation.y==yaw and player.pending_turn==0)
 	print("PASS brake")
 	quit()

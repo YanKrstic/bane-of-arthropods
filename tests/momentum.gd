@@ -30,7 +30,7 @@ func run():
 		var hits := sweep.events
 		print(speed," m/s -> ",hits," progress ",progress)
 		assert(hits.size()==2 and hits[0].result=="Sever" and not dummy.parts.has(0))
-		assert(hits[1].strength < speed*0.7 and hits[1].strength > speed*0.57)
+		assert(absf(hits[1].strength - speed*sqrt(1.0-0.50*0.97))<0.01)
 		assert(hits[1].result == ("Push" if speed<12 else "Sever"))
 		assert(progress<0.75 and sweep.traces.back()[1].is_equal_approx(b+offset*progress))
 		assert(sweep.exit_speed<speed*0.65 and dummy.parts.has(2))

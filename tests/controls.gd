@@ -142,7 +142,9 @@ func run():
 		await physics_frame
 		assert(sword.previous[1].distance_to(sword.sweep.traces.back()[1])<0.0001)
 		if sword.sweep.events and sword.sweep.events[0].result=="Sever":
-			assert(sword.sweep.retained<0.73 and absf(sword.rate.x)<8)
+			# Even the lowest leverage cut spends 88% of the baseline loss.
+			assert(sword.sweep.retained<=sqrt(1.0-0.88*sword.sever_energy_loss)+0.0001)
+			assert(absf(sword.rate.x)<=sword.max_angular_speed*sword.sweep.retained+0.0001)
 			caught = true
 	assert(caught)
 	print("sweep legs ",spider.legs.size())

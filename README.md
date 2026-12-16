@@ -29,7 +29,7 @@ If installed on PATH, use `export GODOT=godot`. The arena and models are assembl
 
 The cursor stays visible. During combat its position on the plane at sword height sets angle and extension independently. Change aim during the descent, combine directions, or reverse mid-swing. Hits come from actual blade travel. The guard, the return movement and a stationary blade are harmless.
 
-Inside the ±78° arc, only the sword turns. At the edge, continued outward dragging rotates the body just enough to follow, subject to a speed limit. Stop or reverse and the body keeps its new facing. A quick flick followed by a stationary cursor can leave the sword against the limit. Continue dragging to turn further. Moving radially past full extension has no steering effect.
+Inside the ±78° arc, only the sword turns. A flick outside the arc turns the body at up to 720°/s until the cursor is within reach, even after the mouse stops. Reverse to cancel the remaining turn and keep the new facing. Moving radially past full extension has no steering effect.
 
 ## Experiments
 
@@ -56,7 +56,7 @@ Front volumes are blue, abdomen purple, waist orange and leg hitboxes pink. Whit
 | Player → Sword, Control sector | Half Angle Degrees, Attack Height, Min / Max Extension and Inner / Outer Radius. The default 1.05–2.25 m cursor band maps to the Min / Max Extension control values. The arm solver maps this range to 0.48–0.854 m shoulder-to-hand reach at combat height |
 | Sword, Inertia and Guard | Angular and Radial Response, speed caps, Guard Degrees, Descend Speed and Raise Speed. Higher response follows faster. Pitch rates use radians per second |
 | Sword, Blade and Impact | Minimum Speed for body hits, Push Speed for legs, Cutting and Piercing Effectiveness, Impact Resistance and Feedback Intensity. Set intensity to zero to hide effects |
-| Sword → Impact | Sever Energy Loss 0.62, Push Energy Loss 0.28 and Shell Energy Loss 0.94 set baseline fractions. Impact Recovery sets the forward brake interval in seconds (0.10). Impact Resistance governs ongoing pressure |
+| Sword → Impact | Sever Energy Loss 0.50, Push Energy Loss 0.28 and Shell Energy Loss 0.85 set baseline fractions. Impact Recovery sets the forward brake interval in seconds (0.075). Impact Resistance (0.45) governs ongoing pressure |
 | Spawner → Variation in `main.tscn` | Min / Max Size (0.85–1.15) and Min / Max Speed (0.85–1.20). Set both ends of each to 1 for reference spiders |
 | Spawner → Temperament ranges | Each X/Y pair sets a minimum and maximum sampled independently per G spawn. Aggression affects interruption, retreat and attack timing. Retreat Chance and Circle Chance govern injury and approach decisions. Persistence shortens recovery after misses. Engagement scales the preferred launch range |
 | Spawner → Aftermath | Debris Lifetime in seconds and Debris Limit in rigid bodies |

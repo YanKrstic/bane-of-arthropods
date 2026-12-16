@@ -3,7 +3,8 @@ extends CharacterBody3D
 const Forms = preload("res://forms.gd")
 @export var free_speed := 5.6
 @export var combat_speed := 4.5
-@export_range(30, 540) var overflow_degrees_per_second := 300.0
+@export_range(30, 1080) var overflow_degrees_per_second := 720.0
+## Dead band around the rear seam for ambiguous pointer movement.
 @export_range(0.1, 5) var overflow_margin_degrees := 1.25
 @export var acceleration := 28.0
 @onready var camera := $"../Camera" as Camera3D
@@ -15,21 +16,30 @@ var phase := 0.0
 var in_combat := false
 var reference_yaw := 0.0
 var overflow := 0.0
+var pending_turn := 0.0
+var turning_input := false
 
 func set_combat(active: bool):
 	in_combat = active
 	reference_yaw = rotation.y
 	overflow = 0
+	pending_turn = 0
 
-# Called after movement, before arm posing and world-space collision sampling.
-func turn_at_limit(request: float, delta: float, blade_yaw: float, limit: float, dt: float):
-	var excess := absf(request) - limit - deg_to_rad(overflow_margin_degrees)
-	if excess <= 0 or request * delta <= 0 or absf(delta) < 0.0005:
+# Only pointer travel can start or extend a turn. Camera and player
+# movement can shorten the remaining angle, never add to it.
+func turn_at_limit(request: float, delta: float, limit: float, dt: float):
+	var excess := request - clampf(request,-limit,limit)
+	turning_input = absf(delta)>0.0005 and excess*delta>0
+	if turning_input:
+		pending_turn = excess
+	elif pending_turn*excess<=0 or (absf(delta)>0.0005 and pending_turn*delta<0):
+		pending_turn = 0
+	else:
+		pending_turn = signf(excess)*minf(absf(excess),absf(pending_turn))
+	if pending_turn == 0:
 		return
-	if blade_yaw * signf(request) < limit - deg_to_rad(4):
-		return
-	var amount := minf(excess, minf(absf(delta), deg_to_rad(overflow_degrees_per_second)*dt))
-	overflow = signf(request) * amount
+	var step := deg_to_rad(overflow_degrees_per_second)*dt
+	overflow = clampf(pending_turn,-step,step)
 	reference_yaw = wrapf(reference_yaw - overflow, -PI, PI)
 	rotation.y = reference_yaw
 
