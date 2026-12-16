@@ -48,7 +48,8 @@ func draw(canvas, enemies: Array):
 	for trace in sweep.traces:
 		line(trace[0],trace[1],GOLD,2)
 	if sweep.flash>0:
-		hud.draw_circle(screen(sweep.hit_at),10,Color.RED)
+		hud.draw_circle(screen(sweep.contact_point),6,Color.RED)
+		line(sweep.contact_point, sweep.contact_point+sweep.contact_normal*0.55, Color.WHITE,3)
 	var player = canvas.player
 	var turning := "Still"
 	if player.overflow != 0:
@@ -60,13 +61,17 @@ func draw(canvas, enemies: Array):
 	rows += "\nActual    %5.1f°    %.2f m" % [rad_to_deg(sword.pose.x), sword.pose.y]
 	rows += "\nBlade %.1f    Cut %.1f    Pierce %.1f m/s" % [sweep.speed, sweep.cut_speed, sweep.pierce_speed]
 	rows += "\n%s   %s   %s   %.1f m/s" % [sweep.last_type, sweep.last_region, sweep.last_result, sweep.last_strength]
-	rows += "\nLegs                 m/s    State       Leg / waist"
+	rows += "\nArm %.1f%%    Resistance %.0f%%" % [sword.arm_extension*100, sword.drag_loss*100]
+	var tree := hud.get_tree()
+	rows += "\nCorpse pieces %d    Debris total %d" % [tree.get_node_count_in_group("corpses"),tree.get_node_count_in_group("debris")]
+	rows += "\nLegs      Size / pace     m/s    State      Leg / waist"
 	var px := screen(camera.global_position-camera.basis.z*10).distance_to(screen(camera.global_position-camera.basis.z*10+camera.basis.x))
 	for s in enemies:
 		var mask := ""
 		for i in 8:
 			mask += str(i+1) if s.parts.has(i*2) else "-"
-		rows += "\n%s   %d legs   %.1f   %s   %.1f / %.1f" % [mask,s.legs.size(),s.motion.length(),s.state,s.sever_speed,s.body_sever_speed]
+		var phase: String = s.state if s.attack.state == "Pursuit" else s.attack.state
+		rows += "\n%s  %d   %.2f/%.2f   %.1f   %s   %.1f/%.1f" % [mask,s.legs.size(),s.size_factor,s.speed_factor,s.motion.length(),phase,s.sever_speed,s.body_sever_speed]
 		line(s.position,s.position+s.motion,GOLD,4)
 		line(s.anchor,s.anchor+s.up,AQUA,3)
 		for part in s.parts.values():
@@ -81,7 +86,12 @@ func draw(canvas, enemies: Array):
 			hud.draw_line(a-n,b-n,tint)
 		for leg in s.legs:
 			if leg.recovery < 1:
+				line(leg.hip, leg.resting_knee, AQUA, 2)
+				line(leg.resting_knee, leg.target_foot, AQUA, 2)
+				line(leg.hip, leg.knee, Color.ORANGE, 2)
+				line(leg.knee, leg.foot, Color.ORANGE, 2)
 				line(leg.resting_knee, leg.knee, Color.ORANGE, 5)
+				hud.draw_circle(screen(leg.impact_point), 4, Color.RED)
 				var pt := screen(leg.knee)
 				hud.draw_arc(pt, 12, -PI/2, TAU*leg.recovery-PI/2, 24, Color.ORANGE, 3, true)
 				canvas.label(pt + Vector2(12,-8), "%.0f mm" % (1000 * leg.deflection.length()), 13, Color.WHITE)
@@ -91,7 +101,7 @@ func draw(canvas, enemies: Array):
 			hud.draw_circle(screen(leg.desired),6,GOLD,false,2)
 			hud.draw_circle(screen(leg.foot),4,GREEN if leg.planted else GOLD)
 			hud.draw_circle(screen(leg.knee),3,PINK)
-	hud.draw_rect(Rect2(22,98,367,232+enemies.size()*20),Color("101928de"))
+	hud.draw_rect(Rect2(22,98,410,272+enemies.size()*20),Color("101928de"))
 	canvas.label(Vector2(35,120),"Targets / sweep     Feet     Normals     Hitboxes",14)
 	for i in 4:
 		hud.draw_line(Vector2([35,160,205,280][i],126),Vector2([147,193,267,345][i],126),[GOLD,GREEN,AQUA,PINK][i],2)

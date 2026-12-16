@@ -18,6 +18,19 @@ var last_region := ""
 var resisted := false
 var events: Array = []
 var piercing := false
+var contact_point := Vector3.ZERO
+var contact_normal := Vector3.ZERO
+var loads := {}
+
+# Resist only continued motion into a living contact. No corrective
+# transform is added to the blade and releasing or reversing is free.
+func pressure(base_delta: Vector3, tip_delta: Vector3) -> float:
+	var result := 0.0
+	for load in loads.values():
+		var movement := base_delta.lerp(tip_delta,load.along)
+		if movement.length_squared() > 0.00000001:
+			result = maxf(result, movement.normalized().dot(load.direction) * load.weight)
+	return result
 
 # The transverse component includes descending motion. Only tipward
 # movement in the distal blade gets piercing leverage.
@@ -51,6 +64,7 @@ func scan(space: PhysicsDirectSpaceState3D, targets: Array, shoulder: Vector3,
 	flash = maxf(0,flash-dt)
 	traces.clear()
 	var touching := {}
+	var next_loads := {}
 	var count := maxi(1,ceili(travel/0.045))
 	for i in range(1,count+1):
 		var t := float(i)/count
@@ -68,6 +82,8 @@ func scan(space: PhysicsDirectSpaceState3D, targets: Array, shoulder: Vector3,
 				var key: Vector2i = Vector2i(enemy.get_instance_id() & 0x7fffffff,part.get("contact_id",part.id))
 				if contacts.has(key):
 					touching[key] = true
+					if loads.has(key):
+						next_loads[key] = loads[key]
 					continue
 				if not armed:
 					continue
@@ -87,13 +103,21 @@ func scan(space: PhysicsDirectSpaceState3D, targets: Array, shoulder: Vector3,
 				last_strength = force
 				last_type = "Pierce" if piercing else ("Downstroke" if impact.y < -1 else "Cut")
 				last_region = part.get("region", "Leg %d" % (part.id+1))
-				var outcome = enemy.strike(part.id, force, impact)
+				contact_normal = (p-pair[1]).normalized()
+				if contact_normal.is_zero_approx():
+					contact_normal = -impact.normalized()
+				contact_point = pair[1]+contact_normal*part.radius
+				var outcome = enemy.strike(part.id, force, impact, contact_point)
 				last_result = outcome if outcome is String else "Hit"
-				resisted = resisted or last_result == "Push"
+				if last_result == "Push":
+					resisted = true
+					next_loads[key] = {"direction": (impact.normalized()-contact_normal*0.4).normalized(),
+						"along":along, "weight":clampf(0.45+force*0.09,0.45,1.0)}
 				events.append({"at":p, "kind":last_type, "result":last_result})
 				if enemy.is_queued_for_deletion():
 					break
 	contacts = touching
+	loads = next_loads
 
 func blocked(space: PhysicsDirectSpaceState3D, a: Vector3, b: Vector3) -> bool:
 	if a.is_equal_approx(b):

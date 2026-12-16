@@ -47,7 +47,9 @@ func on_floor(s, dt: float, speed: float, can_climb: bool):
 	if s.motion.length_squared()<0.001:
 		return
 	var direction: Vector3 = s.motion.normalized()
-	var origin: Vector3 = s.anchor+Y*0.56
+	var k: float = s.size_factor
+	var step_probe := maxf(0.53,0.56*k)
+	var origin: Vector3 = s.anchor+Y*step_probe
 	var ahead: Dictionary = s.ray(origin,origin+direction*s.clearance)
 	if ahead and absf(ahead.normal.y)<0.1:
 		if not can_climb or maxf(absf(ahead.position.x),absf(ahead.position.z))>15.6:
@@ -56,21 +58,21 @@ func on_floor(s, dt: float, speed: float, can_climb: bool):
 			return
 		wall = ahead.normal
 		climbing = true
-		s.anchor = ahead.position+Y*(s.clearance-0.56)
+		s.anchor = ahead.position+Y*(s.clearance-step_probe)
 		s.up = wall
 		s.motion = Y*speed
 		return
 	var next: Vector3 = s.anchor+s.motion*dt
-	var ground: Dictionary = s.ray(next+Y*0.51,next-Y*0.65)
+	var ground: Dictionary = s.ray(next+Y*0.51*k,next-Y*0.65*k)
 	if ground and ground.normal.y>0.5:
 		s.anchor = ground.position
 		s.up = ground.normal
 		return
 	# Probe back into a drop to find the vertical face and reject voids.
-	var edge: Dictionary = s.ray(next+direction*0.15-Y*0.28,next-direction*0.25-Y*0.28)
+	var edge: Dictionary = s.ray(next+direction*0.15*k-Y*0.28*k,next-direction*0.25*k-Y*0.28*k)
 	if edge and absf(edge.normal.y)<0.1 and can_climb:
 		wall = edge.normal
-		s.anchor = edge.position+Y*0.28
+		s.anchor = edge.position+Y*0.28*k
 		climbing = false
 		turning = true
 		angle = 0
@@ -80,23 +82,24 @@ func on_floor(s, dt: float, speed: float, can_climb: bool):
 func on_wall(s, dt: float, rate: float):
 	s.state = "Ascent" if climbing else "Descent"
 	s.motion = Y*rate*(1 if climbing else -1)
+	var k: float = s.size_factor
 	var next: Vector3 = s.anchor+s.motion*dt
 	var outer: Vector3 = next+wall*s.clearance
 	if not climbing:
-		var floor_hit: Dictionary = s.ray(outer+Y*0.1,outer-Y*s.clearance)
+		var floor_hit: Dictionary = s.ray(outer+Y*0.1*k,outer-Y*s.clearance)
 		if floor_hit and floor_hit.normal.y>0.5:
 			s.anchor = floor_hit.position
 			s.up = floor_hit.normal
 			s.motion = wall*rate
 			wall = Vector3.ZERO
 			return
-	var face: Dictionary = s.ray(outer,next-wall*0.15)
+	var face: Dictionary = s.ray(outer,next-wall*0.15*k)
 	if face:
 		s.anchor = face.position
 		return
-	var lip: Dictionary = s.ray(next-wall*0.04+Y*0.15,next-wall*0.04-Y*0.25)
+	var lip: Dictionary = s.ray(next-wall*0.04*k+Y*0.15*k,next-wall*0.04*k-Y*0.25*k)
 	if climbing and lip:
-		s.anchor = lip.position+wall*0.04
+		s.anchor = lip.position+wall*0.04*k
 		angle = 0
 		turning = true
 	else:

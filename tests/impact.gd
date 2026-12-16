@@ -18,6 +18,7 @@ func run():
 	await scene_changed
 	await physics_frame
 	var spider = current_scene.get_node("Spawner").create(Vector3(1.4, 0, 0))
+	spider.cooldown = 10 # Keep the isolated foot fixture planted.
 	var moving := {"id": 0, "a": Vector3.ZERO, "b": Vector3.UP,
 		"va": Vector3.RIGHT * 4, "vb": Vector3.RIGHT * 2}
 	var relative := sweep.effective_velocity(Vector3.RIGHT * 10, Vector3.FORWARD, 0.5, moving, Vector3.UP * 0.5)
@@ -34,6 +35,10 @@ func run():
 		await physics_frame
 	assert(leg.knee.x > knee.x + 0.10 and leg.foot == foot)
 	assert(spider.parts[0].b == leg.knee)
+	assert(sweep.contact_normal.is_normalized() and leg.impact_point == sweep.contact_point)
+	assert(leg.hip.distance_to(leg.knee)<1.05 and leg.knee.distance_to(leg.foot)<1.47)
+	assert(sweep.pressure(Vector3.RIGHT,Vector3.RIGHT)>0.1)
+	assert(sweep.pressure(Vector3.LEFT,Vector3.LEFT)==0)
 	for other in spider.legs.slice(1):
 		assert(other.deflection == Vector3.ZERO)
 	for i in 30:

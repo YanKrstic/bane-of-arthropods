@@ -19,10 +19,18 @@ func run():
 		s.strike(i,12,Vector3.RIGHT)
 	await physics_frame
 	assert(s.state=="Down" and s.parts.size()==7)
-	s.strike(-1,14,Vector3.RIGHT)
-	s.strike(-1,14,Vector3.RIGHT)
+	for i in 100:
+		s.strike(-1,30,Vector3.RIGHT)
+		s.strike(-2,30,Vector3.RIGHT)
+	await physics_frame
+	assert(s.parts.size()==7 and s.legs.size()==2 and not s.is_queued_for_deletion())
+	s.strike(6,12,Vector3.RIGHT)
+	assert(s.parts.has(14) and s.parts.has(15))
+	s.strike(7,12,Vector3.RIGHT)
+	assert(get_nodes_in_group("spiders").is_empty() and s.parts.is_empty())
 	await physics_frame
 	assert(get_nodes_in_group("spiders").is_empty())
+	assert(get_node_count_in_group("debris")==9)
 	p.bite(100)
 	assert(paused)
 	var event := InputEventKey.new()
@@ -33,5 +41,6 @@ func run():
 	await scene_changed
 	assert(not paused and current_scene.get_node("Player").health==100)
 	assert(current_scene.get_node("Spawner").get_child_count()==0)
+	assert(get_node_count_in_group("debris")==0)
 	print("PASS damage and reset")
 	quit()

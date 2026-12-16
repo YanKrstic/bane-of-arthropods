@@ -3,7 +3,7 @@ extends SceneTree
 class Dummy extends Node3D:
 	var parts := {0: {"id":0,"a":Vector3.UP,"b":Vector3.UP,"radius":0.12}}
 	var hits := 0
-	func strike(_id,_force,_v):
+	func strike(_id,_force,_v,_point):
 		hits += 1
 
 func _initialize():

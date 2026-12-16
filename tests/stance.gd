@@ -31,11 +31,11 @@ func run():
 			break
 	print("descent ", sword.pitch, " hit ",sword.sweep.last_result, " speed ",sword.vertical_speed)
 	assert(sword.sweep.flash > 0 and sword.vertical_speed < 0)
-	var hp: float = spider.durability
+	var recoil: Vector3 = spider.recoil
 	var count: int = spider.legs.size()
 	grip(false)
 	await settle()
-	assert(spider.durability == hp and spider.legs.size() == count)
+	assert(spider.recoil == recoil and spider.legs.size() == count)
 	spider.queue_free()
 	p.rotation.y = 0
 	grip(true)

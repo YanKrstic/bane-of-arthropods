@@ -8,8 +8,8 @@ func run():
 	await scene_changed
 	await physics_frame
 	await physics_frame
-	var example = current_scene.get_node("Spawner").create(Vector3(3,0,0))
-	current_scene.get_node("Spawner").create(Vector3(-3,0,1))
+	var example = current_scene.get_node("Spawner").create(Vector3(3,0,0),1.15,0.9)
+	current_scene.get_node("Spawner").create(Vector3(-3,0,1),0.85,1.2)
 	for i in 16:
 		await physics_frame
 	for mode in [false,true]:
@@ -17,6 +17,7 @@ func run():
 			var sword = current_scene.get_node("Player/Sword")
 			sword.grip(true)
 			example.strike(0, 5, Vector3.RIGHT)
+			example.strike(6,12,Vector3.LEFT)
 			for i in 5:
 				await physics_frame
 		current_scene.get_node("HUD").debug = mode

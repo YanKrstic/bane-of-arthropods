@@ -2,7 +2,7 @@ extends RefCounted
 
 # Retain world coordinates so feedback stays on the contact as the camera moves.
 const COLORS = {
-	"Push": Color("ffb455"), "Glance": Color("ffb455"),
+	"Push": Color("ffb455"), "Glance": Color("cad6e6"), "Body": Color("ffdc7b"),
 	"Sever": Color("ff6956"), "Split": Color("ff64c7"), "Kill": Color("ff6956")
 }
 var sparks: Array = []

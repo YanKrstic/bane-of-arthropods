@@ -117,10 +117,14 @@ func run():
 	var spider = spawner.create(Vector3(0,0,-2.2))
 	spider.set_physics_process(false)
 	# A slow arc crosses real limb capsules at below severing speed.
+	var resistance := 0.0
 	for i in 120:
 		aim(sword, lerpf(-1.2, 1.2, (i+1)/120.0), 2.2)
 		await physics_frame
+		resistance = maxf(resistance, sword.drag_loss)
 	await settle()
+	assert(resistance>0.05 and sword.drag_loss==0 and sword.pose.distance_to(sword.goal)<0.002)
+	print("resistance ",resistance)
 	var pushed := 0
 	for leg in spider.legs:
 		if leg.kick.length() > 0:
@@ -134,7 +138,7 @@ func run():
 	spider.set_physics_process(false)
 	aim(sword, -1.2, 2.2)
 	await settle()
-	print("sweep legs ",spider.legs.size()," hp ",spider.durability)
+	print("sweep legs ",spider.legs.size())
 	assert(spider.legs.size()<8)
 	var remaining: int = spider.legs.size()
 	mouse = root.get_mouse_position()
@@ -158,8 +162,7 @@ func run():
 	await settle()
 	print("5-frame peak ",peak," effective ",sword.sweep.last_strength," ",sword.sweep.last_type)
 	assert(sword.sweep.last_type == "Pierce")
-	print("thrust hp ",spider.durability)
-	assert(spider.durability<18)
+	assert(spider.recoil.length() > 0.08 and not spider.is_queued_for_deletion())
 	aim(sword, 0, 0.4)
 	await settle()
 	assert(absf(sword.pose.y - sword.min_extension) < 0.001)

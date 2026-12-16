@@ -2,6 +2,11 @@ extends Node3D
 
 const Forms = preload("res://forms.gd")
 const SHOULDER = Vector3(0.36, 1.32, 0)
+const ARM_SEGMENT := 0.43
+var shoulder := SHOULDER
+var elbow: Vector3
+var arm_extension := 0.0
+var handle: Node3D
 const READY = Vector2(0.37, 0.48)
 const GUARD_OFFSET = 0.12
 
@@ -35,7 +40,7 @@ var stance := "Guard"
 @export_group("Impact")
 @export_range(0.1, 2) var cutting_effectiveness := 1.0
 @export_range(0.1, 3) var piercing_effectiveness := 1.85
-@export_range(0.0, 0.5) var impact_resistance := 0.16
+@export_range(0.0, 0.85) var impact_resistance := 0.52
 @export_range(0.0, 1.5) var feedback_intensity := 0.85
 var drag_loss := 0.0
 var sweep := preload("res://combat/sweep.gd").new()
@@ -58,6 +63,7 @@ func _ready():
 	lower = Forms.rod(self,0.12,Color("263853"))
 	hand = Forms.orb(self,Vector3.ZERO,0.11,Color("ffcc77"))
 	blade = Forms.rod(self,0.077,Color("dcffff"),0.26)
+	handle = Forms.rod(self, 0.045, Color("633e29"), 1)
 	guard = Forms.rod(self,0.059,Color("ffc34d"),1)
 
 func grip(active: bool):
@@ -95,13 +101,33 @@ func follow_pitch(active: bool, dt: float):
 	else:
 		stance = "Raising" if pitch < raised else "Guard"
 
+func shoulder_at(yaw: float, elevation: float) -> Vector3:
+	var cross_body := smoothstep(0.08, 1.15, -yaw)
+	var advance := (1.0 - elevation / deg_to_rad(guard_degrees)) * cross_body
+	return SHOULDER + Vector3(0.025, 0, -0.23 * advance)
+
 func wrist_at(target: Vector2, elevation := 0.0) -> Vector3:
-	# Keep the wrist in front of the torso even at the inside limit.
-	var wrist := Vector3(0.12, attack_height, -0.32) + direction(target.x * 0.65) * (target.y - 0.32)
-	var horizontal := (wrist - SHOULDER).slide(Vector3.UP)
-	var reach := sqrt(0.915 ** 2 - (attack_height - SHOULDER.y) ** 2)
-	var low := Vector3(SHOULDER.x, attack_height, SHOULDER.z) + horizontal.limit_length(reach)
+	var joint := shoulder_at(target.x, elevation)
+	var amount := inverse_lerp(min_extension, max_extension, target.y)
+	# Reserve a small bend even at full reach. Arm yaw leads across
+	# the chest and opens up on the outside of the sword arc.
+	var reach := lerpf(0.48, 2.0 * ARM_SEGMENT - 0.006, amount)
+	var drop := joint.y - attack_height
+	var yaw := target.x * 0.8 - 0.23 + 0.11 * target.x * target.x
+	var low := joint + direction(yaw) * sqrt(reach * reach - drop * drop) - Vector3.UP * drop
 	return low.lerp(Vector3(0.62, 1.42, -0.39), elevation / deg_to_rad(guard_degrees))
+
+func solve_arm(target: Vector2, elevation: float) -> Vector3:
+	shoulder = shoulder_at(target.x, elevation)
+	var wrist := wrist_at(target, elevation)
+	var arm := wrist - shoulder
+	arm_extension = arm.length() / (2.0 * ARM_SEGMENT)
+	var pole := Vector3(1, -1, 0.36).slide(arm.normalized()).normalized()
+	elbow = shoulder + arm/2 + pole * sqrt(maxf(0, ARM_SEGMENT**2 - arm.length_squared()/4))
+	Forms.link(upper, shoulder, elbow)
+	Forms.link(lower, elbow, wrist)
+	hand.position = wrist
+	return wrist
 
 func update_target(camera: Camera3D, active: bool, dt: float):
 	var mouse := get_viewport().get_mouse_position()
@@ -159,18 +185,23 @@ func follow_target(dt: float):
 func _physics_process(dt: float):
 	var player = get_parent()
 	update_target(player.camera, player.in_combat, dt)
-	follow_target(dt * (1.0 - drag_loss))
-	drag_loss = move_toward(drag_loss, 0, dt * 2.5)
+	var old_pose := pose
+	follow_target(dt)
 	var old_pitch := pitch
 	follow_pitch(player.in_combat, dt)
+	drag_loss = 0
+	if player.in_combat and sweep.loads and previous:
+		var proposed := blade_axis(pose.x,pitch)
+		var base := wrist_at(pose,pitch)+proposed*GUARD_OFFSET
+		var base_delta: Vector3 = global_basis*(base-previous[2])
+		var tip_delta: Vector3 = global_basis*(base+proposed*blade_length-previous[3])
+		drag_loss = impact_resistance*sweep.pressure(base_delta,tip_delta)
+		pose = old_pose.lerp(pose,1.0-drag_loss)
+		pitch = lerpf(old_pitch,pitch,1.0-drag_loss)
+		rate *= 1.0-drag_loss*0.55
 	var axis := blade_axis(pose.x, pitch)
-	var wrist := wrist_at(pose, pitch)
-	var arm := wrist - SHOULDER
-	var bend := Vector3(1, -1, 0.6).slide(arm.normalized()).normalized()
-	var elbow := SHOULDER + arm/2 + bend * sqrt(maxf(0, 0.46*0.46 - arm.length_squared()/4))
-	Forms.link(upper, SHOULDER, elbow)
-	Forms.link(lower, elbow, wrist)
-	hand.position = wrist
+	var wrist := solve_arm(pose, pitch)
+	Forms.link(handle, wrist-axis*0.14, wrist+axis*GUARD_OFFSET)
 	var crossbar := direction(pose.x).cross(Vector3.UP) * 0.24
 	var start := wrist + axis * GUARD_OFFSET
 	var end := start + axis * blade_length
@@ -188,9 +219,6 @@ func _physics_process(dt: float):
 		sweep.scan(get_world_3d().direct_space_state, get_tree().get_nodes_in_group("spiders"),
 			to_global(Vector3(0.25,attack_height,0)), previous[0], previous[1], a, b, dt, minimum_speed,
 			player.in_combat and (descending or (pitch == 0 and driven)), push_speed, global_position.y - previous[4])
-		if sweep.resisted:
-			drag_loss = impact_resistance
-			rate *= 1.0 - drag_loss
 		if local_speed < 0.05 and pose.distance_to(goal) < 0.002:
 			manipulated = false
 	previous = [a, b, start, end, global_position.y]
