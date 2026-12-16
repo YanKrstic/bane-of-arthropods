@@ -1,0 +1,46 @@
+extends Control
+
+@onready var player = $"../Player"
+var debug := false
+var inspector := preload("res://ui/inspect.gd").new()
+
+func _ready():
+	process_mode = PROCESS_MODE_ALWAYS
+	mouse_filter = MOUSE_FILTER_IGNORE
+
+func _unhandled_key_input(event):
+	if not event.pressed or event.echo:
+		return
+	if event.keycode == KEY_R:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		get_tree().paused = false
+		get_tree().reload_current_scene()
+	elif event.keycode == KEY_F3:
+		debug = not debug
+
+func _process(_dt):
+	queue_redraw()
+
+func label(at: Vector2, words: String, pixels := 16, color := Color.WHITE):
+	draw_string(ThemeDB.fallback_font,at,words,HORIZONTAL_ALIGNMENT_LEFT,-1,pixels,color)
+
+func _draw():
+	var enemies := get_tree().get_nodes_in_group("spiders")
+	var ink := Color("101928e6")
+	draw_rect(Rect2(22,20,277,68),ink)
+	label(Vector2(38,47),"HEALTH   %03d" % player.health,16)
+	label(Vector2(181,47),"SPIDERS   %02d" % enemies.size(),15,Color("ffc471"))
+	draw_rect(Rect2(38,60,244,10),Color("364457"))
+	draw_rect(Rect2(38,60,244.0*player.health/player.max_health,10),Color("53eed2"))
+	draw_rect(Rect2(22,size.y-57,690,37),ink)
+	label(Vector2(36,size.y-33),"WASD   Move      Hold LMB   Aim sword      G   Spawn      F3   Inspect      R   Reset")
+	if player.locked:
+		label(Vector2(319,51),"◆  LOCKED",17,Color("ffdc85"))
+	if debug:
+		inspector.draw(self,enemies)
+	if player.hurt>0:
+		draw_rect(Rect2(Vector2.ZERO,size),Color(1,0.12,0.05,player.hurt))
+	if player.health<=0:
+		draw_rect(Rect2(Vector2.ZERO,size),Color(0.03,0.04,0.09,0.76))
+		label(size/2+Vector2(-133,0),"GAME OVER",44)
+		label(size/2+Vector2(-89,44),"Press R to restart",21)

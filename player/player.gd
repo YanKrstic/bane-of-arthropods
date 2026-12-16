@@ -1,0 +1,58 @@
+extends CharacterBody3D
+
+const Forms = preload("res://forms.gd")
+@export var speed := 4.5
+@export var acceleration := 28.0
+@onready var camera := $"../Camera" as Camera3D
+var legs: Array[Node3D] = []
+@export var max_health := 100
+@onready var health := max_health
+var hurt := 0.0
+var phase := 0.0
+var locked := false
+
+func _ready():
+	collision_layer = 2
+	floor_snap_length = 0.38
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.32
+	capsule.height = 1.85
+	Forms.collider(self,capsule,Vector3.UP*0.925)
+	Forms.box(self,Vector3.UP*1.08,Vector3(0.65,0.77,0.43),Color("24b7c8"))
+	Forms.box(self,Vector3.UP*1.69,Vector3(0.48,0.49,0.48),Color("fff3cb"))
+	Forms.box(self,Vector3(0,1.7,-0.24),Vector3(0.42,0.15,0.08),Color("14263a"))
+	Forms.box(self,Vector3(0,1.42,0),Vector3(0.75,0.15,0.54),Color("ffb434"))
+	Forms.box(self,Vector3(-0.43,1.08,-0.07),Vector3(0.2,0.69,0.22),Color("263853"))
+	for side in [-1,1]:
+		legs.append(Forms.box(self,Vector3(0.18*side,0.37,0),Vector3(0.27,0.74,0.32),Color("18283e")))
+
+func _physics_process(dt):
+	hurt = maxf(0,hurt-dt)
+	var stick := Vector2(float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),
+		float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W))).limit_length()
+	var right := camera.basis.x
+	var move := (right*stick.x + right.cross(Vector3.UP)*stick.y)*speed
+	var flat := Vector3(velocity.x,0,velocity.z).move_toward(move,acceleration*dt)
+	velocity = flat + Vector3.UP*(velocity.y-22*dt)
+	if is_on_floor() and test_move(transform,flat*dt):
+		var raised := transform.translated(Vector3.UP*0.31)
+		if not test_move(transform,Vector3.UP*0.31) and not test_move(raised,flat*dt):
+			position.y += 0.31
+	move_and_slide()
+	if not locked:
+		var mouse := get_viewport().get_mouse_position()
+		var point = Plane(Vector3.UP,position.y).intersects_ray(camera.project_ray_origin(mouse),camera.project_ray_normal(mouse))
+		if point != null:
+			var offset: Vector3 = point-position
+			if offset.length() > 0.08:
+				rotation.y = lerp_angle(rotation.y,atan2(-offset.x,-offset.z),1-exp(-22*dt))
+	phase += flat.length()*dt*3
+	legs[0].rotation.x = sin(phase)*flat.length()*0.11
+	legs[1].rotation.x = -legs[0].rotation.x
+
+func bite(amount: int):
+	health = maxi(0,health-amount)
+	hurt = 0.23
+	if health == 0:
+		$Sword.grip(false)
+		get_tree().paused = true
