@@ -11,14 +11,14 @@ func run():
 	var s = current_scene.get_node("Spawner").create(Vector3(1.3,0,0))
 	s.strike(0,12,Vector3.RIGHT)
 	await physics_frame
-	assert(s.legs.size()==7 and s.parts.size()==15)
+	assert(s.legs.size()==7 and s.parts.size()==17)
 	for i in 48:
 		await physics_frame
 	assert(p.health==88)
 	for i in range(1,6):
 		s.strike(i,12,Vector3.RIGHT)
 	await physics_frame
-	assert(s.state=="Down" and s.parts.size()==5)
+	assert(s.state=="Down" and s.parts.size()==7)
 	s.strike(-1,14,Vector3.RIGHT)
 	s.strike(-1,14,Vector3.RIGHT)
 	await physics_frame

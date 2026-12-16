@@ -72,7 +72,7 @@ func run():
 		assert(projected.distance_to(root.get_mouse_position()) < 0.01)
 		if i==34:
 			print("W+D ",player.position," ",player.velocity)
-			assert(absf(player.velocity.length()-player.speed)<0.05)
+			assert(absf(player.velocity.length()-player.combat_speed)<0.05)
 	print("stairs ",player.position)
 	assert(player.position.y>1.9 and player.rotation.y==yaw)
 	key(KEY_W,false)
@@ -81,7 +81,7 @@ func run():
 	player.velocity = Vector3.ZERO
 	player.position = Vector3.ZERO
 	await settle(70)
-	assert(not player.locked)
+	assert(not player.in_combat)
 	player.rotation.y = 0
 	grip(true)
 	aim(sword, -0.65, 0.42)
@@ -150,13 +150,32 @@ func run():
 	await settle()
 	spider = spawner.create(Vector3(0.12,0,-2.85))
 	spider.set_physics_process(false)
-	aim(sword, 0, 3)
+	var peak := 0.0
+	for i in 5:
+		aim(sword, 0, lerpf(sword.inner_radius, sword.outer_radius, (i+1)/5.0))
+		await physics_frame
+		peak = maxf(peak, sword.sweep.pierce_speed)
 	await settle()
+	print("5-frame peak ",peak," effective ",sword.sweep.last_strength," ",sword.sweep.last_type)
+	assert(sword.sweep.last_type == "Pierce")
 	print("thrust hp ",spider.durability)
-	assert(spider.durability<32)
+	assert(spider.durability<18)
 	aim(sword, 0, 0.4)
 	await settle()
 	assert(absf(sword.pose.y - sword.min_extension) < 0.001)
+	grip(false)
+	spider.queue_free()
+	await settle()
+	player.rotation.y = 0
+	grip(true)
+	aim(sword, -1.0, 2.3)
+	await settle()
+	spider = spawner.create(Vector3(0,0,-1.55))
+	spider.set_physics_process(false)
+	aim(sword, 1.0, 2.3)
+	await settle()
+	print("close swing ", sword.sweep.last_region, " ", sword.sweep.last_result)
+	assert(sword.sweep.last_result == "Split" and not is_instance_valid(spider))
 	grip(false)
 	print("PASS controls")
 	quit()

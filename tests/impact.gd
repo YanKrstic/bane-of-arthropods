@@ -53,5 +53,17 @@ func run():
 	pass_knee(spider, knee, 12)
 	assert(spider.legs.size() == 7 and not spider.parts.has(0) and not spider.parts.has(1))
 	assert(sweep.last_result == "Sever")
+	# Reproduce the measured five-frame thrust at a different knee.
+	assert(spider.legs[0].index == 1)
+	var other_knee: Vector3 = spider.legs[0].knee
+	var tip := other_knee - Vector3.RIGHT*0.05
+	var base := tip - Vector3.RIGHT*0.24
+	var travel := Vector3.RIGHT*0.25
+	sweep.pierce_gain = current_scene.get_node("Player/Sword").piercing_effectiveness
+	sweep.scan(spider.get_world_3d().direct_space_state, [spider], base, base-travel, tip-travel,
+		base, tip, 0.25/5.12, 2.15, true)
+	print("knee thrust ",sweep.last_type," ",sweep.last_result," ",sweep.last_strength)
+	assert(sweep.last_type == "Pierce" and sweep.last_result == "Sever")
+	assert(spider.legs.size() == 6 and not spider.parts.has(2) and not spider.parts.has(3))
 	print("PASS impact")
 	quit()

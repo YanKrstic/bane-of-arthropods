@@ -1,6 +1,8 @@
 extends Control
 
 @onready var player = $"../Player"
+@onready var sword = player.get_node("Sword")
+var feedback := preload("res://ui/combat_feedback.gd").new()
 var debug := false
 var inspector := preload("res://ui/inspect.gd").new()
 
@@ -18,6 +20,10 @@ func _unhandled_key_input(event):
 	elif event.keycode == KEY_F3:
 		debug = not debug
 
+func _physics_process(dt):
+	if not get_tree().paused:
+		feedback.record(sword, dt)
+
 func _process(_dt):
 	queue_redraw()
 
@@ -26,6 +32,7 @@ func label(at: Vector2, words: String, pixels := 16, color := Color.WHITE):
 
 func _draw():
 	var enemies := get_tree().get_nodes_in_group("spiders")
+	feedback.draw(self, player.camera, sword.feedback_intensity)
 	var ink := Color("101928e6")
 	draw_rect(Rect2(22,20,277,68),ink)
 	label(Vector2(38,47),"HEALTH   %03d" % player.health,16)
@@ -34,8 +41,8 @@ func _draw():
 	draw_rect(Rect2(38,60,244.0*player.health/player.max_health,10),Color("53eed2"))
 	draw_rect(Rect2(22,size.y-57,690,37),ink)
 	label(Vector2(36,size.y-33),"WASD   Move      Hold LMB   Aim sword      G   Spawn      F3   Inspect      R   Reset")
-	if player.locked:
-		label(Vector2(319,51),"◆  LOCKED",17,Color("ffdc85"))
+	if player.in_combat:
+		label(Vector2(319,51),sword.stance,17,Color("ffdc85"))
 	if debug:
 		inspector.draw(self,enemies)
 	if player.hurt>0:

@@ -21,7 +21,8 @@ func run():
 	sweep.contacts.clear()
 	sweep.scan(space,[target],a,a,b,a,b,0.1,2,true)
 	assert(target.hits==1)
-	sweep.contacts.clear()
+	# Harmless overlap must not consume a subsequent tip impact.
+	assert(sweep.contacts.is_empty())
 	sweep.scan(space,[target],a,a+Vector3.BACK*2,b+Vector3.BACK*2,a,b+Vector3.BACK,0.1,2,true)
 	assert(target.hits==2)
 	sweep.scan(space,[target],a,a,b+Vector3.BACK,a,b,0.1,2,true)
@@ -37,5 +38,9 @@ func run():
 	sweep.contacts.clear()
 	sweep.scan(space,[target],a,a-Vector3.RIGHT,b-Vector3.RIGHT,a+Vector3.RIGHT,b+Vector3.RIGHT,0.1,2,true)
 	assert(target.hits==2)
+	var part: Dictionary = target.parts[0]
+	assert(sweep.effective_velocity(Vector3.FORWARD*6, Vector3.FORWARD, 0.8, part, Vector3.UP).length() > 3)
+	assert(sweep.effective_velocity(Vector3.FORWARD*6, Vector3.FORWARD, 0.4, part, Vector3.UP).is_zero_approx())
+	assert(sweep.effective_velocity(Vector3.DOWN*6, Vector3.FORWARD, 0.4, part, Vector3.UP).length() > 5)
 	print("PASS sweep")
 	quit()

@@ -1,7 +1,10 @@
 extends CharacterBody3D
 
 const Forms = preload("res://forms.gd")
-@export var speed := 4.5
+@export var free_speed := 5.6
+@export var combat_speed := 4.5
+@export_range(30, 540) var overflow_degrees_per_second := 300.0
+@export_range(0.1, 5) var overflow_margin_degrees := 1.25
 @export var acceleration := 28.0
 @onready var camera := $"../Camera" as Camera3D
 var legs: Array[Node3D] = []
@@ -9,7 +12,26 @@ var legs: Array[Node3D] = []
 @onready var health := max_health
 var hurt := 0.0
 var phase := 0.0
-var locked := false
+var in_combat := false
+var reference_yaw := 0.0
+var overflow := 0.0
+
+func set_combat(active: bool):
+	in_combat = active
+	reference_yaw = rotation.y
+	overflow = 0
+
+# Called after movement, before arm posing and world-space collision sampling.
+func turn_at_limit(request: float, delta: float, blade_yaw: float, limit: float, dt: float):
+	var excess := absf(request) - limit - deg_to_rad(overflow_margin_degrees)
+	if excess <= 0 or request * delta <= 0 or absf(delta) < 0.0005:
+		return
+	if blade_yaw * signf(request) < limit - deg_to_rad(4):
+		return
+	var amount := minf(excess, minf(absf(delta), deg_to_rad(overflow_degrees_per_second)*dt))
+	overflow = signf(request) * amount
+	reference_yaw = wrapf(reference_yaw - overflow, -PI, PI)
+	rotation.y = reference_yaw
 
 func _ready():
 	collision_layer = 2
@@ -31,6 +53,8 @@ func _physics_process(dt):
 	var stick := Vector2(float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),
 		float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W))).limit_length()
 	var right := camera.basis.x
+	overflow = 0.0
+	var speed := combat_speed if in_combat else free_speed
 	var move := (right*stick.x + right.cross(Vector3.UP)*stick.y)*speed
 	var flat := Vector3(velocity.x,0,velocity.z).move_toward(move,acceleration*dt)
 	velocity = flat + Vector3.UP*(velocity.y-22*dt)
@@ -39,13 +63,14 @@ func _physics_process(dt):
 		if not test_move(transform,Vector3.UP*0.31) and not test_move(raised,flat*dt):
 			position.y += 0.31
 	move_and_slide()
-	if not locked:
+	if not in_combat:
 		var mouse := get_viewport().get_mouse_position()
 		var point = Plane(Vector3.UP,position.y).intersects_ray(camera.project_ray_origin(mouse),camera.project_ray_normal(mouse))
 		if point != null:
 			var offset: Vector3 = point-position
 			if offset.length() > 0.08:
 				rotation.y = lerp_angle(rotation.y,atan2(-offset.x,-offset.z),1-exp(-22*dt))
+		reference_yaw = rotation.y
 	phase += flat.length()*dt*3
 	legs[0].rotation.x = sin(phase)*flat.length()*0.11
 	legs[1].rotation.x = -legs[0].rotation.x

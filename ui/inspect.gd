@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Damage = preload("res://spider/damage.gd")
+const SHELLS = {Damage.FRONT:Color("62ceff"), Damage.REAR:Color("be95ff"), Damage.WAIST:Color("ff8d39")}
 const AQUA = Color("4afff4")
 const PINK = Color("ff6fce")
 const GOLD = Color("ffcd45")
@@ -29,8 +31,9 @@ func draw_weapon(sword):
 			sword.to_global(center + radial * sword.outer_radius), region, 1.5)
 	var cursor := screen(sword.cursor_world)
 	hud.draw_circle(cursor, 8, Color.WHITE, false, 2, true)
-	var wrist: Vector3 = sword.wrist_at(sword.goal)
-	var tip: Vector3 = wrist + sword.direction(sword.goal.x) * (sword.GUARD_OFFSET + sword.blade_length)
+	var elevation: float = 0.0 if sword.get_parent().in_combat else deg_to_rad(sword.guard_degrees)
+	var wrist: Vector3 = sword.wrist_at(sword.goal, elevation)
+	var tip: Vector3 = wrist + sword.blade_axis(sword.goal.x, elevation) * (sword.GUARD_OFFSET + sword.blade_length)
 	line(sword.to_global(wrist), sword.to_global(tip), AQUA, 3)
 	hud.draw_circle(screen(sword.to_global(wrist)), 4, AQUA)
 	if sword.previous:
@@ -46,27 +49,36 @@ func draw(canvas, enemies: Array):
 		line(trace[0],trace[1],GOLD,2)
 	if sweep.flash>0:
 		hud.draw_circle(screen(sweep.hit_at),10,Color.RED)
-	var rows := "FPS %d     Blade %.1f m/s     %s" % [Engine.get_frames_per_second(),sweep.speed,"HIT" if sweep.flash>0 else ""]
+	var player = canvas.player
+	var turning := "Still"
+	if player.overflow != 0:
+		turning = "Right" if player.overflow > 0 else "Left"
+	var rows := "%s    %.1f m/s    %d FPS" % [sword.stance, player.get_real_velocity().length(), Engine.get_frames_per_second()]
+	rows += "\nBody %.1f°    Ref %.1f°    Overflow %s" % [player.rotation_degrees.y,rad_to_deg(player.reference_yaw),turning]
+	rows += "\nPitch %.1f°    Tip vertical %+.1f m/s" % [rad_to_deg(sword.pitch), sword.vertical_speed]
 	rows += "\nTarget    %5.1f°    %.2f m" % [rad_to_deg(sword.goal.x), sword.goal.y]
 	rows += "\nActual    %5.1f°    %.2f m" % [rad_to_deg(sword.pose.x), sword.pose.y]
-	rows += "\nLast impact    %.2f m/s    %s" % [sweep.last_strength, sweep.last_result]
+	rows += "\nBlade %.1f    Cut %.1f    Pierce %.1f m/s" % [sweep.speed, sweep.cut_speed, sweep.pierce_speed]
+	rows += "\n%s   %s   %s   %.1f m/s" % [sweep.last_type, sweep.last_region, sweep.last_result, sweep.last_strength]
+	rows += "\nLegs                 m/s    State       Leg / waist"
 	var px := screen(camera.global_position-camera.basis.z*10).distance_to(screen(camera.global_position-camera.basis.z*10+camera.basis.x))
 	for s in enemies:
 		var mask := ""
 		for i in 8:
 			mask += str(i+1) if s.parts.has(i*2) else "-"
-		rows += "\n%s   %d legs   %.1f m/s   %s   >%.1f" % [mask,s.legs.size(),s.motion.length(),s.state,s.sever_speed]
+		rows += "\n%s   %d legs   %.1f   %s   %.1f / %.1f" % [mask,s.legs.size(),s.motion.length(),s.state,s.sever_speed,s.body_sever_speed]
 		line(s.position,s.position+s.motion,GOLD,4)
 		line(s.anchor,s.anchor+s.up,AQUA,3)
 		for part in s.parts.values():
+			var tint: Color = SHELLS.get(part.id, PINK)
 			var a := screen(part.a)
 			var b := screen(part.b)
 			var r: float = part.radius*px
 			var n := (b-a).normalized().orthogonal()*r
 			for pt in [a,b]:
-				hud.draw_circle(pt,r,PINK,false,1,true)
-			hud.draw_line(a+n,b+n,PINK)
-			hud.draw_line(a-n,b-n,PINK)
+				hud.draw_circle(pt,r,tint,false,1,true)
+			hud.draw_line(a+n,b+n,tint)
+			hud.draw_line(a-n,b-n,tint)
 		for leg in s.legs:
 			if leg.recovery < 1:
 				line(leg.resting_knee, leg.knee, Color.ORANGE, 5)
@@ -79,7 +91,7 @@ func draw(canvas, enemies: Array):
 			hud.draw_circle(screen(leg.desired),6,GOLD,false,2)
 			hud.draw_circle(screen(leg.foot),4,GREEN if leg.planted else GOLD)
 			hud.draw_circle(screen(leg.knee),3,PINK)
-	hud.draw_rect(Rect2(22,98,354,161+enemies.size()*20),Color("101928de"))
+	hud.draw_rect(Rect2(22,98,367,232+enemies.size()*20),Color("101928de"))
 	canvas.label(Vector2(35,120),"Targets / sweep     Feet     Normals     Hitboxes",14)
 	for i in 4:
 		hud.draw_line(Vector2([35,160,205,280][i],126),Vector2([147,193,267,345][i],126),[GOLD,GREEN,AQUA,PINK][i],2)
@@ -88,4 +100,7 @@ func draw(canvas, enemies: Array):
 		var color := AQUA if row.begins_with("Target") else GOLD if row.begins_with("Actual") else Color.WHITE
 		canvas.label(Vector2(35,y),row,14,color)
 		y += 20
-	canvas.label(Vector2(35,y), "Orange   Recovery      >   Sever speed (m/s)", 14, Color.ORANGE)
+	canvas.label(Vector2(35,y), "Front", 14, SHELLS[Damage.FRONT])
+	canvas.label(Vector2(104,y), "Abdomen", 14, SHELLS[Damage.REAR])
+	canvas.label(Vector2(201,y), "Waist", 14, SHELLS[Damage.WAIST])
+	canvas.label(Vector2(270,y), "Recovery", 14, Color.ORANGE)

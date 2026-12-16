@@ -19,6 +19,11 @@ const Damage = preload("res://spider/damage.gd")
 @export_range(1, 25, 0.1) var sever_speed := 8.0
 @export_range(0.1, 0.6) var deflection_distance := 0.40
 @export_range(0.2, 0.8) var recovery_time := 0.44
+@export_group("Body impacts")
+@export_range(8, 32, 0.1) var body_sever_speed := 14.0
+@export_range(0.5, 4.0) var body_damage_scale := 2.0
+var thorax: Node3D
+var abdomen: Node3D
 var cooldown := 0.5
 var imbalance := 0.0
 var limp := 0.0
@@ -33,11 +38,13 @@ var state := "Pursuit"
 
 func _ready():
 	add_to_group("spiders")
-	Forms.orb(self,Vector3.ZERO,0.51,Color("752940"))
-	Forms.orb(self,Vector3(0,0,0.57),0.57,Color("361d3d")).scale.z = 1.22
-	Forms.box(self,Vector3(0,0.51,0.57),Vector3(0.17,0.1,0.47),Color("ef5d42"))
+	thorax = Forms.orb(self,Vector3.ZERO,0.51,Color("752940"))
+	abdomen = Forms.orb(self, Damage.ABDOMEN, 0.54, Color("361d3d"))
+	Forms.box(abdomen,Vector3(0,0.49,0),Vector3(0.17,0.1,0.42),Color("ef5d42"))
+	var waist := Forms.rod(self, 0.15, Color("ea754a"), 1.0)
+	Forms.link(waist, Damage.NECK_A, Damage.NECK_B)
 	for side in [-1,1]:
-		Forms.orb(self,Vector3(0.19*side,0.14,-0.43),0.105,Color("ffb335"))
+		Forms.orb(thorax,Vector3(0.19*side,0.14,-0.43),0.105,Color("ffb335"))
 	anchor = position
 	position += up*clearance
 	look_at(Vector3(player.position.x,position.y,player.position.z))
@@ -54,18 +61,25 @@ func _ready():
 	Damage.sync(self)
 
 func strike(id: int, force: float, v: Vector3):
-	if id == -1:
-		durability -= clampf(force*2,6,24)
-		if durability<=0:
+	if id == Damage.WAIST:
+		if force > body_sever_speed:
+			Damage.split(self, v)
+			return "Split"
+		return "Glance"
+	if id == Damage.FRONT or id == Damage.REAR:
+		var scale_factor := 1.15 if id == Damage.REAR else 1.0
+		durability -= clampf(force * body_damage_scale * scale_factor, 6, 24)
+		if durability <= 0:
 			parts.clear()
 			queue_free()
-		return
+			return "Kill"
+		return "Body"
 	for leg in legs:
 		if leg.index != id:
 			continue
 		if force <= sever_speed:
 			leg.deflect(v, force / sever_speed, deflection_distance, recovery_time)
-			return
+			return "Push"
 		Damage.detach(self, leg, v)
 		imbalance = 0
 		for remaining in legs:
@@ -73,7 +87,8 @@ func strike(id: int, force: float, v: Vector3):
 		if legs.size() < 3:
 			state = "Down"
 			motion = Vector3.ZERO
-		return
+		return "Sever"
+	return "Miss"
 
 func _physics_process(dt):
 	if state=="Down":
