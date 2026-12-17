@@ -1,7 +1,6 @@
 extends RefCounted
 
-# Short decisions on stable ground only. Traversal still owns the anchor
-# and attack owns the airborne path, even if support is lost mid-leap.
+# Attack owns the trajectory. Ground decisions resume after recovery.
 var state := "Pursuit"
 var timer := 0.0
 var decide_in := 0.0
@@ -9,16 +8,12 @@ var side := 1.0
 var pending := false
 var withdraw := false
 var guard_time := 0.0
-
-# Summary for inspection only. Decisions use the independent traits.
-func profile(s) -> String:
-	if s.aggression>=0.7:
-		return "Bold"
-	if s.retreat_chance>0.55:
-		return "Wary"
-	if s.circle_chance>=0.35:
-		return "Flanker"
-	return "Mixed"
+var flanking := false
+var reengaging := false
+var change_side := false
+var orbit_start := Vector3.ZERO
+var arc := 0.0
+var reversed := false
 
 func grounded(s) -> bool:
 	return s.state=="Pursuit" and s.up.y>0.96 and not s.traversal.turning and s.traversal.wall.is_zero_approx() and s.traversal.avoid_time<=0
@@ -32,18 +27,18 @@ func hurt(s, force: float, lost_leg: bool):
 	if s.legs.size()<3:
 		return
 	var shock: float = force/sqrt(s.effective_mass)
-	if lost_leg:
-		var chance: float = s.retreat_chance*(1.0-0.7*s.aggression)
-		withdraw = withdraw or randf()<chance
+	var heavy := shock>lerpf(9,16,s.aggression)
+	if lost_leg or (heavy and guard_time<=0):
+		withdraw = withdraw or randf()<s.retreat_chance
 	var interrupted: bool = s.attack.state=="Wind-up" and not s.attack.available(s)
-	if not (interrupted or withdraw or (guard_time<=0 and shock>lerpf(9,16,s.aggression))):
+	if not (interrupted or withdraw or (guard_time<=0 and heavy)):
 		return
 	if s.attack.state in ["Pounce","Landing","Recovery"]:
 		pending = true
 	elif grounded(s):
 		if s.attack.state=="Wind-up":
 			s.attack.state = "Pursuit"
-			s.cooldown = maxf(0.4,s.cooldown)
+			s.cooldown = maxf(0.32,s.cooldown)
 		stagger(s)
 	else:
 		withdraw = false
@@ -54,6 +49,36 @@ func stagger(s):
 	guard_time = timer+0.45
 	s.compression = maxf(s.compression,0.12*s.size_factor)
 	pending = false
+
+func landed(s, hit: bool):
+	reengaging = false
+	if s.profile=="Flanker" and not hit:
+		change_side = true
+		flanking = true
+
+func blocked(s):
+	# Try a new route instead of repeatedly aiming at an occupied landing.
+	if s.profile!="Aggressive" or randf()<0.25:
+		flanking = true
+		change_side = true
+
+func circle(s):
+	state = "Circle"
+	reengaging = true
+	timer = s.circle_time*randf_range(0.67,1.33)
+	arc = 0
+	reversed = false
+	orbit_start = (s.anchor-s.player.position).slide(Vector3.UP).normalized()
+	if change_side:
+		side = -side
+	elif s.profile=="Flanker":
+		# Select the tangent that moves away from the current facing.
+		var tangent := Vector3.UP.cross(orbit_start)
+		side = 1 if tangent.dot(s.player.basis.z)>=0 else -1
+	else:
+		side = -1 if randf()<0.5 else 1
+	change_side = false
+	flanking = false
 
 func tick(s, dt: float):
 	guard_time = maxf(0,guard_time-dt)
@@ -66,32 +91,59 @@ func tick(s, dt: float):
 		return
 	if pending:
 		stagger(s)
-	var distance: float = s.anchor.distance_to(s.player.position)/s.size_factor
-	if state!="Pursuit":
-		timer -= dt
-		if state=="Retreat" and distance > s.attack_range+0.6:
-			timer = 0
-		if timer<=0:
-			if state=="Stagger" and withdraw:
-				state = "Retreat"
-				timer = s.retreat_time*randf_range(0.7,1.3)
-				withdraw = false
-			else:
+	var radial: Vector3 = (s.anchor-s.player.position).slide(Vector3.UP)
+	var distance: float = radial.length()/s.size_factor
+	timer = maxf(0,timer-dt)
+	match state:
+		"Stagger":
+			if timer<=0:
+				if withdraw:
+					state = "Retreat"
+					timer = s.retreat_time*randf_range(0.70,1.30)
+					withdraw = false
+				else:
+					resume(s)
+		"Retreat":
+			if timer<=0 or distance>s.attack_range+0.6:
+				circle(s)
+		"Circle":
+			arc = orbit_start.angle_to(radial)
+			var limit: float = deg_to_rad(s.player.get_node("Sword").half_angle_degrees)
+			var exposed: bool = (-s.player.basis.z).angle_to(radial)>limit
+			if timer<=0 or distance>s.attack_range+2.0 or (arc>=deg_to_rad(s.orbit_degrees) and (s.profile!="Flanker" or exposed)):
 				resume(s)
-		return
-	decide_in -= dt
-	if decide_in<=0 and distance<s.attack_range+1.3:
-		decide_in = s.decision_interval
-		if randf()<s.circle_chance and s.legs.size()>=4:
-			side = -1 if randf()<0.5 else 1
-			state = "Reposition"
-			timer = s.decision_interval*randf_range(0.65,1.1)
+		"Pursuit":
+			decide_in -= dt
+			if distance>s.attack_range+2:
+				reengaging = false
+			if distance<s.attack_range+1.3 and (flanking or (not reengaging and decide_in<=0)):
+				decide_in = s.decision_interval
+				if flanking or randf()<s.circle_chance:
+					circle(s)
 
-func steer(toward: Vector3) -> Vector3:
+func steer(s, offset: Vector3) -> Vector3:
+	var toward := offset.normalized()
 	if state=="Retreat":
 		return -toward*0.85
-	if state=="Reposition":
-		return toward.cross(Vector3.UP)*side*0.84+toward*0.25
+	if state=="Circle":
+		var radius: float = s.attack_range*s.size_factor*s.engagement*s.orbit_radius_fraction
+		var correction := clampf((offset.length()-radius)*0.86,-0.82,0.82)
+		return toward.cross(Vector3.UP)*side*0.90+toward*correction
+	return Vector3.ZERO
+
+func avoid(s, offset: Vector3) -> Vector3:
+	if state=="Retreat":
+		circle(s)
+		var tangent := steer(s,offset)
+		if safe(s,tangent):
+			return tangent
+	if not reversed:
+		reversed = true
+		side = -side
+		var alternate := steer(s,offset)
+		if safe(s,alternate):
+			return alternate
+	resume(s)
 	return Vector3.ZERO
 
 # Validate the actual path after neighbor separation. Check the rear shell

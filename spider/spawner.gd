@@ -9,12 +9,14 @@ const Spider = preload("res://spider/spider.tscn")
 @export_range(0.85,1.20) var min_speed := 0.85
 @export_range(0.85,1.20) var max_speed := 1.20
 @export_group("Temperament ranges")
+## Relative spawn weights for Aggressive, Cautious and Flanker.
+@export var profile_weights := Vector3(0.42,0.28,0.30)
 ## Each pair is sampled independently, once per successful spawn.
 @export var aggression := Vector2(0.12,1.0)
-@export var retreat_chance := Vector2(0.04,0.95)
-@export var circle_chance := Vector2(0,0.65)
+@export var retreat_chance := Vector2(0.02,1.0)
+@export var circle_chance := Vector2(0,1.0)
 @export var persistence := Vector2(0.25,1)
-@export var engagement := Vector2(0.8,1)
+@export var engagement := Vector2(0.85,1)
 @onready var player = $"../Player"
 @export_group("Aftermath")
 @export_range(0.1,60,0.1) var debris_lifetime := 18.0
@@ -38,7 +40,7 @@ func spawn():
 	var k := randf_range(min_size,max_size)
 	var query := PhysicsShapeQueryParameters3D.new()
 	var shape := BoxShape3D.new()
-	shape.size = Vector3(3.55,1.95,3.55)*k
+	shape.size = Vector3(3.55,1.95,3.87)*k
 	query.shape = shape
 	query.collision_mask = 3
 	var angle := randf()*TAU
@@ -46,12 +48,13 @@ func spawn():
 		# Try the requested ring first, then fan out when crowded.
 		var radius := distance if i<32 else clampf(distance+randf_range(-3,4),4,15)
 		var point: Vector3 = player.position+Vector3.RIGHT.rotated(Vector3.UP,angle+i*2.4)*radius
-		if maxf(absf(point.x),absf(point.z))>15.75-1.8*k:
+		if maxf(absf(point.x),absf(point.z))>15.75-2.05*k:
 			continue
 		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(point+Vector3.UP*6,point-Vector3.UP*6,1))
 		if not hit or hit.normal.y<0.99:
 			continue
-		query.transform = Transform3D(Basis.IDENTITY,hit.position+Vector3.UP*(0.975*k+0.04))
+		var rear: Vector3 = (point-player.position).normalized()
+		query.transform = Transform3D(Basis.looking_at(-rear),hit.position+Vector3.UP*(0.975*k+0.04)+rear*0.16*k)
 		if space.intersect_shape(query,1):
 			continue
 		var clear := true
@@ -62,17 +65,36 @@ func spawn():
 			return create(hit.position,k,randf_range(min_speed,max_speed),true)
 	return null
 
-func sample(bounds: Vector2, low := 0.0) -> float:
-	return clampf(randf_range(bounds.x,bounds.y),low,1.0)
+func sample(bounds: Vector2, low: float, high: float) -> float:
+	return clampf(lerpf(bounds.x,bounds.y,randf_range(low,high)),0,1)
+
+func assign_profile(s):
+	var weights := profile_weights.max(Vector3.ZERO)
+	var roll := randf()*(weights.x+weights.y+weights.z)
+	if roll<weights.x or weights.is_zero_approx():
+		s.profile = "Aggressive"
+		s.aggression = sample(aggression,0.86,1)
+		s.retreat_chance = sample(retreat_chance,0,0.04)
+		s.circle_chance = sample(circle_chance,0,0.03)
+		s.persistence = sample(persistence,0.91,1)
+	elif roll<weights.x+weights.y:
+		s.profile = "Cautious"
+		s.aggression = sample(aggression,0,0.25)
+		s.retreat_chance = sample(retreat_chance,0.90,1)
+		s.circle_chance = sample(circle_chance,0.14,0.3)
+		s.persistence = sample(persistence,0,0.35)
+	else:
+		s.profile = "Flanker"
+		s.aggression = sample(aggression,0.44,0.78)
+		s.retreat_chance = sample(retreat_chance,0.38,0.65)
+		s.circle_chance = sample(circle_chance,0.85,1)
+		s.persistence = sample(persistence,0.6,0.9)
+	s.engagement = maxf(0.75,sample(engagement,0,1))
 
 func create(at: Vector3, size_factor := 1.0, speed_factor := 1.0, vary_traits := false):
 	var spider = Spider.instantiate()
 	if vary_traits:
-		spider.aggression = sample(aggression)
-		spider.retreat_chance = sample(retreat_chance)
-		spider.circle_chance = sample(circle_chance)
-		spider.persistence = sample(persistence)
-		spider.engagement = sample(engagement,0.75)
+		assign_profile(spider)
 	spider.size_factor = size_factor
 	spider.speed_factor = speed_factor
 	spider.player = player

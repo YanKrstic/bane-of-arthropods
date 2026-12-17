@@ -67,25 +67,31 @@ func draw(canvas, enemies: Array):
 	rows += "\nCorpse pieces %d    Debris total %d" % [tree.get_node_count_in_group("corpses"),tree.get_node_count_in_group("debris")]
 	rows += "\nLegs      Size / pace     m/s    State      Leg / waist"
 	var px := screen(camera.global_position-camera.basis.z*10).distance_to(screen(camera.global_position-camera.basis.z*10+camera.basis.x))
-	var panel := Vector2(canvas.size.x-356,20)
+	var panel := Vector2(canvas.size.x-380,20)
 	if enemies:
-		hud.draw_rect(Rect2(panel,Vector2(334,38+enemies.size()*42)),Color("101928de"))
+		hud.draw_rect(Rect2(panel,Vector2(358,38+enemies.size()*42)),Color("101928de"))
 		canvas.label(panel+Vector2(12,22),"Mass    Temperament    /    Behavior    /    Attack",14,AQUA)
 	for index in enemies.size():
 		var s = enemies[index]
 		var at := panel+Vector2(12,44+index*42)
 		var color := GOLD if s.behavior.state=="Stagger" else AQUA if s.behavior.state=="Retreat" else Color.WHITE
 		canvas.label(at,"%d   %.2f×   %s   /   %s %.2f   /   %s" % [
-			index+1,s.effective_mass,s.behavior.profile(s),s.behavior.state,s.behavior.timer,s.attack.state],13,color)
-		canvas.label(at+Vector2(16,17),"Agg %.2f    Retreat %.2f    Circle %.2f    Persist %.2f" % [
-			s.aggression,s.retreat_chance,s.circle_chance,s.persistence],12,Color("b8c8dc"))
+			index+1,s.effective_mass,s.profile,s.behavior.state,s.behavior.timer,s.attack.state],13,color)
+		var mode := "Leap" if s.attack.wide_support(s) else "Lunge"
+		if s.legs.size()<s.pounce_minimum:
+			mode = "Ground"
+		canvas.label(at+Vector2(16,17),"%s   Pace %.0f%%   Retreat %.0f%%   Orbit %.0f°" % [
+			mode,100*s.mobility(),100*s.retreat_chance,rad_to_deg(s.behavior.arc)],12,Color("b8c8dc"))
+		if s.attack.state=="Pounce":
+			line(s.position,s.attack.destination,AQUA,2)
+			hud.draw_circle(screen(s.attack.destination),7,AQUA,false,2,true)
 		canvas.label(screen(s.position)+Vector2(-8,-40),"#%d" % (index+1),16,color)
 		var mask := ""
 		for i in 8:
 			mask += str(i+1) if s.parts.has(i*2) else "-"
 		var phase: String = s.state if s.attack.state == "Pursuit" else s.attack.state
 		rows += "\n%s  %d   %.2f/%.2f   %.1f   %s   %.1f/%.1f" % [mask,s.legs.size(),s.size_factor,s.speed_factor,s.motion.length(),phase,s.sever_speed,s.body_sever_speed]
-		line(s.position,s.position+s.motion,GOLD,4)
+		line(s.position,s.position+s.motion.limit_length(2.0),GOLD,3)
 		line(s.anchor,s.anchor+s.up,AQUA,3)
 		for part in s.parts.values():
 			var tint: Color = SHELLS.get(part.id, PINK)

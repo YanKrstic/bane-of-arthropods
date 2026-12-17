@@ -8,13 +8,15 @@ func run():
 	await scene_changed
 	await physics_frame
 	await physics_frame
-	var example = current_scene.get_node("Spawner").create(Vector3(3,0,0),1.15,0.9)
-	current_scene.get_node("Spawner").create(Vector3(-3,0,1),0.85,1.2)
+	var spawn = current_scene.get_node("Spawner")
+	spawn.profile_weights = Vector3.UP
+	var example = spawn.create(Vector3(3,0,0),1.15,0.9,true)
+	example.cooldown = 1
+	spawn.create(Vector3(-3,0,1),0.85,1.2)
 	for i in 16:
 		await physics_frame
 	for mode in [false,true]:
 		if mode:
-			example.aggression = 0.0
 			example.retreat_chance = 1.0
 			var sword = current_scene.get_node("Player/Sword")
 			sword.grip(true)

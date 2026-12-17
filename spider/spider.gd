@@ -5,16 +5,23 @@ const Leg = preload("res://spider/leg.gd")
 @export var climb_factor := 0.85
 @export var climb_minimum := 5
 var traversal := preload("res://spider/traversal.gd").new()
-@export var pace := 2.3
+@export_range(1,7) var pace := 3.6
 @export var clearance := 0.83
-@export var stride := 0.56
-@export var step_time := 0.16
+@export var stride := 0.61
+@export var step_time := 0.105
 const Damage = preload("res://spider/damage.gd")
 @export_range(0.85,1.15) var size_factor := 1.0
 @export_range(0.85,1.2) var speed_factor := 1.0
 var bridge_height := 0.12
+@export_group("Ground mobility")
+## Final fractions of pace after limb loss. Intermediate counts interpolate.
+@export_range(0.01,0.5) var crawl_fraction := 0.19
+@export_range(0.2,1) var three_leg_fraction := 0.65
+@export_range(0.2,1) var four_leg_fraction := 0.80
+@export_range(0.2,1) var six_leg_fraction := 0.95
 @export_group("Temperament")
-## Directly placed spiders use these values. G spawns sample the spawner ranges.
+# Direct placements default to pursuit. G spawns choose a profile and traits together.
+var profile := "Aggressive"
 @export_range(0,1) var aggression := 1.0
 @export_range(0,1) var retreat_chance := 0.0
 @export_range(0,1) var circle_chance := 0.0
@@ -22,20 +29,27 @@ var bridge_height := 0.12
 @export_range(0.75,1) var engagement := 1.0
 @export_range(0.2,1.5) var decision_interval := 0.65
 @export_range(0.1,0.5) var stagger_time := 0.22
-@export_range(0.3,2) var retreat_time := 0.85
+@export_range(0.3,2) var retreat_time := 1.15
+@export_range(1,4) var circle_time := 2.25
+@export_range(40,160) var orbit_degrees := 90.0
+@export_range(0.55,1.0) var orbit_radius_fraction := 0.83
 @export_group("Pounce")
-@export_range(3,8) var pounce_minimum := 5
-@export_range(1.5,4.0) var attack_range := 2.85
-@export_range(0.25,0.45) var windup_time := 0.29
+@export_range(3,8) var pounce_minimum := 3
+@export_range(1.5,7.0) var attack_range := 4.5
+@export_range(0.12,0.5) var windup_time := 0.19
 @export_range(0.15,0.75) var jump_height := 0.42
-@export_range(3,10) var jump_speed := 7.0
-@export_range(0.14,0.32) var minimum_flight := 0.19
+@export_range(3,16) var jump_speed := 11.0
+@export_range(0.09,0.32) var minimum_flight := 0.12
+@export_range(1.6,3.5) var lunge_range := 2.65
+@export_range(0,0.55) var prediction_time := 0.46
+## Allow some extra reach for lateral interception after preparation.
+@export_range(0,1.0) var intercept_extension := 0.60
 ## How much of the original wind-up aim to retain at launch.
-@export_range(0,1) var commitment := 0.55
-@export_range(0.2,1) var landing_recovery := 0.36
+@export_range(0,1) var commitment := 0.12
+@export_range(0.1,1) var landing_recovery := 0.25
 var behavior := preload("res://spider/behavior.gd").new()
 var attack := preload("res://spider/attack.gd").new()
-@export var bite_interval := 1.05
+@export_range(0.25,2) var bite_interval := 0.75
 @export var bite_damage := 12
 @export_range(0.42,0.6) var contact_radius := 0.51
 @export_group("Limb impacts")
@@ -47,7 +61,8 @@ var attack := preload("res://spider/attack.gd").new()
 @export_range(16, 60) var leg_damping := 28.0
 @export_range(0.02, 0.15) var joint_compliance := 0.10
 @export_group("Body impacts")
-@export_range(8, 32, 0.1) var body_sever_speed := 14.0
+@export_range(8, 32, 0.1) var body_sever_speed := 12.1
+@export_range(0.15,0.24) var waist_radius := 0.195
 @export_range(0.6,1.6) var base_mass := 1.0
 var effective_mass := 1.0
 var compression := 0.0
@@ -77,13 +92,13 @@ func _ready():
 	stride *= k
 	pace *= speed_factor
 	step_time *= clampf(k/speed_factor,0.76,1.15)
+	behavior.flanking = profile=="Flanker"
 	attack.timing = randf_range(0.96,1.04)*lerpf(1.15,0.96,aggression)
 	attack.interval = randf_range(0.94,1.06)*lerpf(1.17,0.94,aggression)
 	thorax = Forms.orb(self,Vector3.ZERO,0.51*k,Color("752940"))
 	abdomen = Forms.orb(self, Damage.ABDOMEN*k, 0.54*k, Color("361d3d"))
 	warning_mark = Forms.box(abdomen,Vector3(0,0.49,0)*k,Vector3(0.17,0.1,0.42)*k,Color("ef5d42"))
-	waist = Forms.rod(self, 0.15*k, Color("ea754a"), 1.0)
-	update_bridge()
+	waist = Forms.rod(self, waist_radius*k, Color("ea754a"), 1.0)
 	for side in [-1,1]:
 		Forms.orb(thorax,Vector3(0.19*side,0.14,-0.43)*k,0.105*k,Color("ffb335"))
 	anchor = position
@@ -99,12 +114,29 @@ func _ready():
 		leg.planted = leg.supported
 		leg.solve(transform,0,step_time)
 
+	update_bridge()
 	Damage.sync(self)
 
+func mobility() -> float:
+	match legs.size():
+		0, 1: return 0.0
+		2: return crawl_fraction
+		3: return three_leg_fraction
+		4: return four_leg_fraction
+		5: return lerpf(four_leg_fraction,six_leg_fraction,0.6)
+		6: return six_leg_fraction
+		7: return lerpf(six_leg_fraction,1.0,0.8)
+	return 1.0
+
+func resting_height() -> float:
+	return clearance-(1.0-legs.size()/8.0)*0.21*size_factor
+
 func update_bridge():
-	# Arch the visible waist enough for the fixed combat plane on small bodies.
-	bridge_height = maxf(0.12*size_factor, 0.97 - clearance)
-	Forms.link(waist, Vector3(0,bridge_height,0.40*size_factor), Vector3(0,bridge_height,0.83*size_factor))
+	# Raise the joint as the resting stance lowers. It still travels with
+	# the body during a crouch, leap, recoil or change of surface.
+	var k := size_factor
+	bridge_height = clampf(1.025-resting_height(),0.12*k,0.50*k)
+	Forms.link(waist,Vector3(0,bridge_height,0.32*k),Vector3(0,bridge_height,1.18*k))
 
 func strike(id: int, force: float, v: Vector3, contact := Vector3.INF):
 	if id == Damage.WAIST:
@@ -128,19 +160,29 @@ func strike(id: int, force: float, v: Vector3, contact := Vector3.INF):
 		if legs.is_empty():
 			Damage.Debris.retire(self, v, false)
 			return "Kill"
+		update_bridge()
 		imbalance = 0
 		for remaining in legs:
 			imbalance += remaining.side/4
+		var center := Vector3.ZERO
+		for survivor in legs:
+			center += survivor.rest/legs.size()
+		for survivor in legs:
+			survivor.rebalance(center,legs.size())
 		recoil = v.limit_length(12)*(0.007/effective_mass)
 		if legs.size()<3:
 			if attack.state!="Pounce":
-				collapse()
+				lose_support()
 		else:
 			behavior.hurt(self,force,true)
 		return "Sever"
 	return "Miss"
 
-func collapse():
+func lose_support():
+	behavior.resume(self)
+	if legs.size()==2:
+		attack.state = "Crawl"
+		return
 	state = "Down"
 	attack.state = "Incapacitated"
 	behavior.state = "Down"
@@ -161,9 +203,9 @@ func _physics_process(dt):
 		return
 	cooldown -= dt
 	behavior.tick(self,dt)
-	var attacking := behavior.state=="Pursuit" and attack.tick(self, dt)
-	if legs.size()<3 and attack.state!="Pounce":
-		collapse()
+	var attacking := behavior.state=="Pursuit" and attack.state!="Crawl" and attack.tick(self,dt)
+	if legs.size()<3 and attack.state=="Landing":
+		lose_support()
 	var charge := 0.0
 	if attack.state == "Wind-up":
 		charge = clampf(attack.elapsed/attack.duration,0,1)
@@ -182,7 +224,11 @@ func _physics_process(dt):
 	if offset.length()<0.32+1.13*size_factor and absf(player.position.y-anchor.y)<0.7:
 		wish = Vector3.ZERO
 	if behavior.state!="Pursuit":
-		wish = behavior.steer(offset.normalized())
+		wish = behavior.steer(self,offset)
+	elif behavior.flanking and behavior.grounded(self):
+		var angled := (wish+wish.cross(Vector3.UP)*behavior.side*0.72).normalized()
+		if behavior.safe(self,angled):
+			wish = angled
 	for other in get_tree().get_nodes_in_group("spiders"):
 		if other != self:
 			var away: Vector3 = position-other.position
@@ -195,11 +241,9 @@ func _physics_process(dt):
 	if behavior.state=="Stagger":
 		wish = Vector3.ZERO
 	elif behavior.state!="Pursuit" and not behavior.safe(self,wish):
-		behavior.resume(self)
-		wish = Vector3.ZERO
+		wish = behavior.avoid(self,offset)
 	limp += dt*10
-	var capacity := legs.size()/8.0
-	var speed := pace*capacity*(1-absf(imbalance)*0.25)*(1-(1-capacity)*0.5*sin(limp))
+	var speed := pace*mobility()
 	motion = wish.slide(Vector3.UP).limit_length()*speed
 	traversal.advance(self,dt,speed)
 	gait(dt)
@@ -210,14 +254,14 @@ func ray(a: Vector3, b: Vector3) -> Dictionary:
 
 func align_body(dt: float):
 	var forward := motion.slide(up)
-	if behavior.state in ["Retreat","Reposition"]:
+	if behavior.state in ["Retreat","Circle"]:
 		forward = (player.position-anchor).slide(up)
 	if forward.length()<0.1:
 		forward = (-basis.z).slide(up)
 	if forward.length()>0.01:
 		basis = basis.slerp(Basis.looking_at(forward.normalized(),up),1-exp(-9*dt/sqrt(effective_mass))).orthonormalized()
 	var loss := 1-legs.size()/8.0
-	var height := clearance-compression-loss*size_factor*(0.24+0.13*sin(limp))
+	var height := resting_height()-compression-loss*size_factor*0.07*sin(limp)
 	# Blend in the stance across steps, excluding feet on a different face.
 	var stance := Vector3.ZERO
 	var count := 0
@@ -232,8 +276,8 @@ func align_body(dt: float):
 	var facing := -basis.z
 	if absf(facing.dot(tilt*support_up))<0.999:
 		basis = basis.slerp(Basis.looking_at(facing,tilt*support_up),1-exp(-12*dt)).orthonormalized()
-	var goal := position.lerp(anchor+up*height+recoil,1-exp(-22*dt))
-	position = position.move_toward(goal,dt*5.0)
+	var goal := position.lerp(anchor+up*height+recoil,1-exp(-30*dt))
+	position = position.move_toward(goal,dt*6.5)
 
 func probe_foot(leg: Leg) -> Dictionary:
 	var hit := ray(position,leg.probe)
@@ -245,9 +289,9 @@ func probe_foot(leg: Leg) -> Dictionary:
 	return hit
 
 func place(leg: Leg):
-	var reach := basis*(leg.rest-Vector3.RIGHT*imbalance*0.34*size_factor)
-	if attack.state == "Pursuit":
-		reach += motion*duration*0.72
+	var reach := basis*leg.stance
+	if attack.state in ["Pursuit","Crawl"]:
+		reach += motion*duration*(1.12 if legs.size()<=4 else 0.88)
 	elif attack.state == "Wind-up":
 		reach *= 0.85
 	var target := anchor+reach.slide(up)
@@ -270,6 +314,8 @@ func gait(dt: float):
 	var busy := false
 	var scale_speed := clampf(motion.length()/pace,0,1)
 	duration = step_time*lerpf(1.45,1,scale_speed)
+	if legs.size()==3:
+		duration *= 0.79
 	var candidate: Leg
 	var worst := 0.0
 	for leg in legs:
@@ -290,7 +336,7 @@ func gait(dt: float):
 				break
 			var safe := true
 			for other in moving:
-				if leg.rest.distance_to(other.rest)<1.32*size_factor or (leg.side!=other.side and absf(leg.rest.z-other.rest.z)<0.1):
+				if leg.stance.distance_to(other.stance)<1.32*size_factor or (leg.side!=other.side and absf(leg.rest.z-other.rest.z)<0.1):
 					safe = false
 			if safe and leg.foot.distance_to(leg.desired)>0.12:
 				leg.lift()

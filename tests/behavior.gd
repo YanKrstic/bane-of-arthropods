@@ -57,7 +57,7 @@ func run():
 	var flanker = spawn.create(Vector3(3,0,0))
 	flanker.circle_chance = 1
 	await physics_frame
-	assert(flanker.behavior.state=="Reposition" and absf(flanker.motion.z)>1)
+	assert(flanker.behavior.state=="Circle" and absf(flanker.motion.z)>1)
 	var heading: float = signf(flanker.motion.z)
 	for i in 12:
 		await physics_frame
@@ -93,8 +93,8 @@ func run():
 		else:
 			assert(player.health==88)
 		if lost==6:
-			assert(s.state=="Down" and s.parts.has(12))
-			assert(s.strike(6,12,Vector3.RIGHT)=="Sever")
+			assert(s.attack.state=="Crawl" and s.parts.has(12))
+			assert(s.strike(6,12,Vector3.RIGHT)=="Sever" and s.state=="Down")
 		else:
 			for i in 85:
 				await physics_frame

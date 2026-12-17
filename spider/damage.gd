@@ -7,7 +7,7 @@ const Debris = preload("res://spider/debris.gd")
 const FRONT = -1
 const REAR = -2
 const WAIST = -3
-const ABDOMEN = Vector3(0,0,1.23)
+const ABDOMEN = Vector3(0,0,1.50)
 
 static func capsule(id: int, a: Vector3, b: Vector3, radius: float, mass: float) -> Dictionary:
 	return {"mass":mass,"id":id,"a":a,"b":b,"radius":radius}
@@ -23,7 +23,7 @@ static func sync(spider, dt := 0.0):
 	var k: float = spider.size_factor
 	var mass: float = spider.effective_mass
 	var frame: Transform3D = spider.global_transform
-	parts[WAIST] = capsule(WAIST, frame*Vector3(0,spider.bridge_height,0.55*k), frame*Vector3(0,spider.bridge_height,0.70*k), 0.14*k,mass)
+	parts[WAIST] = capsule(WAIST, frame*Vector3(0,spider.bridge_height,0.52*k), frame*Vector3(0,spider.bridge_height,0.98*k), spider.waist_radius*k,mass)
 	parts[WAIST].region = "Waist"
 	parts[FRONT] = capsule(FRONT, frame.origin, frame.origin, 0.51*k,mass)
 	parts[FRONT].region = "Front"

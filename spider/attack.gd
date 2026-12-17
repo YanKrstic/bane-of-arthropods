@@ -11,19 +11,51 @@ var aim: Vector3
 var start_height := 0.0
 var hit := false
 var strength := 1.0
+var lunge := false
 var timing := 1.0
 var interval := 1.0
 
 func available(s) -> bool:
-	return s.legs.size() >= s.pounce_minimum and absf(s.imbalance) < 0.76
+	return s.legs.size() >= s.pounce_minimum
 
 func begin(next: String, seconds: float):
 	state = next
 	elapsed = 0
 	duration = seconds
 
-func capacity(s) -> float:
-	return (0.45 + 0.55*s.legs.size()/8.0) * (1.0 - 0.15*absf(s.imbalance))
+func wide_support(s) -> bool:
+	# A narrow or one-sided base can still drive a low forward lunge.
+	var left := false
+	var right := false
+	var first := 8
+	var last := -1
+	for leg in s.legs:
+		left = left or leg.side<0
+		right = right or leg.side>0
+		first = mini(first,leg.index)
+		last = maxi(last,leg.index)
+	return left and right and first<4 and last>=4
+
+func assess(s):
+	lunge = not wide_support(s)
+	strength = [0.0,0.0,0.0,0.74,0.83,0.89,0.94,0.98,1.0][s.legs.size()]
+
+func reach_limit(s) -> float:
+	return (s.lunge_range if lunge else s.attack_range*strength)*s.size_factor
+
+func speed(s) -> float:
+	return s.jump_speed*s.speed_factor*(0.72 if lunge else strength)
+
+func target(s) -> Vector3:
+	# Estimate time to contact with a bounded lead. Only sample while
+	# preparing. Drop all tracking once the launch has been committed.
+	var base: Vector3 = s.player.position.lerp(aim,s.commitment)
+	var velocity: Vector3 = s.player.get_real_velocity().slide(Vector3.UP)
+	var lead := 0.0
+	for i in 4:
+		var distance := origin.distance_to(base+velocity*lead)
+		lead = clampf((distance-0.56)/speed(s)+s.windup_time*s.commitment,0,s.prediction_time)
+	return base+velocity*lead
 
 func prepare(s) -> bool:
 	if s.cooldown > 0 or not available(s) or s.state != "Pursuit":
@@ -31,8 +63,8 @@ func prepare(s) -> bool:
 	if s.up.y < 0.96 or s.traversal.turning or not s.traversal.wall.is_zero_approx():
 		return false
 	var offset: Vector3 = s.player.position - s.anchor
-	strength = capacity(s)
-	if absf(offset.y)>0.48*s.size_factor or offset.length()>s.attack_range*s.size_factor*strength*s.engagement:
+	assess(s)
+	if absf(offset.y)>0.48*s.size_factor or offset.length()>reach_limit(s)*s.engagement:
 		return false
 	if offset.slide(Vector3.UP).length()<0.25 or s.ray(s.position,s.player.position+Vector3.UP*0.85):
 		return false
@@ -49,25 +81,46 @@ func prepare(s) -> bool:
 	begin("Wind-up",s.windup_time*timing/strength)
 	return true
 
-func plan_launch(s) -> bool:
-	strength = minf(strength,capacity(s))
-	var k: float = s.size_factor
-	var offset: Vector3 = aim.lerp(s.player.position,1.0-s.commitment) - origin
-	offset.y = 0
-	if offset.length()<0.1:
-		return false
-	facing = offset.normalized()
-	# Aim for the edge of swept contact. Leave room for other bodies
-	# and decline a landing already occupied by a nearby attacker.
-	var stop: float = 0.32+(s.contact_radius-0.10)*k
-	var reach := clampf(offset.length()-stop,0.25*k,s.attack_range*k*strength)
-	var landing := origin+facing*reach
+func clear_landing(s, landing: Vector3) -> bool:
 	for other in s.get_tree().get_nodes_in_group("spiders"):
 		if other == s:
 			continue
 		var nearby: Vector3 = other.attack.destination if other.attack.state=="Pounce" else other.anchor
-		if nearby.distance_to(landing)<0.51*(k+other.size_factor):
+		if nearby.distance_to(landing)<0.51*(s.size_factor+other.size_factor):
 			return false
+	return true
+
+func plan_launch(s) -> bool:
+	assess(s)
+	var planted := 0
+	for leg in s.legs:
+		if leg.planted:
+			planted += 1
+	if planted<2:
+		return false
+	var k: float = s.size_factor
+	var offset: Vector3 = target(s)-origin
+	offset.y = 0
+	if offset.length()<0.1:
+		return false
+	# Try adjacent points on the near side of the contact circle before
+	# giving up a crowded approach. Preflight the chosen line as usual.
+	var moving: bool = s.player.get_real_velocity().slide(Vector3.UP).length()>1
+	var stop: float = 0.32+(s.contact_radius-(0.22 if moving else 0.055))*k
+	var lateral: float = s.player.get_real_velocity().slide(Vector3.UP).slide((s.player.position-origin).normalized()).length()
+	var extra: float = 0 if lunge else s.intercept_extension*clampf(lateral/4.0,0,1)
+	var reach := 0.0
+	for angle in [0.0,0.48,-0.48]:
+		var step := offset-offset.normalized().rotated(Vector3.UP,angle)*stop
+		if step.dot(offset)<=0:
+			step = offset.normalized()*0.15*k
+		step = step.limit_length(reach_limit(s)+extra)
+		if clear_landing(s,origin+step):
+			facing = step.normalized()
+			reach = step.length()
+			break
+	if reach<0.001:
+		return false
 	# Check the body radius, not only a centre ray. Avoid edges, steep
 	# changes of normal and any static terrain blocking the flight.
 	var shape := SphereShape3D.new()
@@ -91,7 +144,7 @@ func plan_launch(s) -> bool:
 		leg.origin = leg.foot
 		leg.swing = 1
 		leg.planted = false
-	begin("Pounce", maxf(s.minimum_flight,reach/(s.jump_speed*s.speed_factor*strength)))
+	begin("Pounce", maxf(s.minimum_flight,reach/speed(s)))
 	return true
 
 func face_target(s, dt: float):
@@ -103,17 +156,18 @@ func flight(s, t: float, dt: float):
 	var last: Vector3 = s.position
 	s.anchor = origin.lerp(destination,t)
 	var arc := 4*t*(1-t)
-	var height: float = lerpf(start_height,s.clearance*0.86,t)+arc*s.jump_height*s.size_factor*strength
+	var lift: float = 0.10 if lunge else minf(s.jump_height*strength,duration*1.78)
+	var height: float = lerpf(start_height,s.clearance*0.86,t)+arc*lift*s.size_factor
 	s.position = s.anchor+Vector3.UP*height
 	s.motion = (s.position-last)/dt
 	for leg in s.legs:
 		s.place(leg)
-		var folded: Vector3 = s.position + s.basis*(leg.rest*0.62) - s.up*0.31*s.size_factor
+		var folded: Vector3 = s.position + s.basis*(leg.stance*(0.8 if lunge else 0.62)) - s.up*0.31*s.size_factor
 		var airborne: Vector3 = leg.origin.lerp(folded,smoothstep(0,0.39,t))
 		leg.foot = airborne.lerp(leg.desired,smoothstep(0.62,1,t))
 		leg.planted = t>=1 and leg.supported
 		leg.solve(s.transform,dt,s.duration)
-	if not hit and available(s):
+	if not hit and available(s) and (lunge or wide_support(s)):
 		var axis: Vector3 = s.player.position
 		var pair := Geometry3D.get_closest_points_between_segments(last,s.position,
 			axis+Vector3.UP*0.32,axis+Vector3.UP*1.53)
@@ -121,7 +175,8 @@ func flight(s, t: float, dt: float):
 			hit = true
 			s.player.bite(s.bite_damage)
 	if t>=1:
-		s.cooldown = s.bite_interval*interval*(1.0 if hit else lerpf(1.28,0.92,s.persistence))
+		s.behavior.landed(s,hit)
+		s.cooldown = s.bite_interval*interval*(1.0 if hit else lerpf(1.20,0.66,s.persistence))
 		s.motion = Vector3.ZERO
 		begin("Landing",0.12)
 
@@ -137,6 +192,9 @@ func tick(s, dt: float) -> bool:
 	var compression := 0.0
 	match state:
 		"Wind-up":
+			var aim_direction := (target(s)-origin).slide(Vector3.UP)
+			if aim_direction.length()>0.1:
+				facing = aim_direction.normalized()
 			face_target(s,dt)
 			compression = smoothstep(0,0.8,t)
 			if not available(s):
@@ -144,7 +202,8 @@ func tick(s, dt: float) -> bool:
 			elif t>=1:
 				if plan_launch(s):
 					return true
-				s.cooldown = 0.6
+				s.behavior.blocked(s)
+				s.cooldown = 0.28
 				begin("Recovery",s.landing_recovery)
 		"Landing":
 			compression = 0.45 + 0.32*sin(PI*t)
@@ -154,14 +213,16 @@ func tick(s, dt: float) -> bool:
 			compression = 0.45*(1-t)
 			if t>=1:
 				state = "Pursuit"
-	var height: float = s.clearance*(1.0-0.32*compression)
+	var height: float = maxf(0.53*s.size_factor,s.resting_height()*(1.0-0.32*compression))
 	s.position = s.position.lerp(s.anchor+s.up*(height-s.compression)+s.recoil,1-exp(-24*dt))
 	for leg in s.legs:
 		s.place(leg)
 		var tolerance: float = s.stride
 		if state=="Wind-up" and leg.index%2==0 and t<0.3:
 			tolerance *= 0.3
+		if state=="Wind-up" and t>0.32:
+			tolerance = INF # Finish the support step before push-off.
 		if leg.swing >= 1 and leg.foot.distance_to(leg.desired)>tolerance:
 			leg.lift()
-		leg.solve(s.transform,dt,s.duration)
+		leg.solve(s.transform,dt,minf(s.duration,duration*0.62) if state=="Wind-up" else s.duration)
 	return true

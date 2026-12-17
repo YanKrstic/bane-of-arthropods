@@ -5,6 +5,7 @@ var factor := 1.0
 var index: int
 var side: float
 var rest: Vector3
+var stance: Vector3
 var socket: Vector3
 var foot: Vector3
 var desired: Vector3
@@ -41,10 +42,24 @@ func setup(i: int, size_factor: float):
 	side = -1 if i%2 == 0 else 1
 	var row := floorf(i/2.0)-1.5
 	rest = Vector3(side*(1.55-absf(row)*0.32),0,row*0.89)*factor
-	socket = Vector3(side*0.27,0,row*0.22)*factor
+	# Spread the rear pairs laterally from the thorax. This leaves a
+	# physical opening beside the orange bridge at combat height.
+	if row>0:
+		rest = Vector3(side*(1.42+0.10*row),0,row*0.60-0.21)*factor
+	stance = rest
+	socket = Vector3(side*0.27,0,row*(0.17 if row>0 else 0.22))*factor
 	upper = Forms.rod(self,0.105*factor,Color("37203b"))
 	lower = Forms.rod(self,0.093*factor,Color("271932"),0.22)
 	joint = Forms.orb(self,Vector3.ZERO,0.132*factor,Color("fc7650"))
+
+# Recenter the surviving footprint without moving planted feet. Keep
+# one-sided legs on their own side of the torso and fan out the rows.
+func rebalance(center: Vector3, count: int):
+	var loss := 1.0-count/8.0
+	stance = rest-center*minf(0.78,loss*1.65)
+	stance.x = side*clampf(absf(stance.x)*(1.0+loss*0.27),0.66*factor,1.56*factor)
+	stance.z *= 1.0+loss*0.35
+	stance = stance.limit_length(1.76*factor)
 
 func lift():
 	origin = foot

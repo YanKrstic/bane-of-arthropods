@@ -7,6 +7,7 @@ func run():
 	change_scene_to_file("res://main.tscn")
 	await scene_changed
 	await physics_frame
+	current_scene.get_node("Player").health = 5000
 	var spawn = current_scene.get_node("Spawner")
 	for k in [0.85,1.15]:
 		var s = spawn.create(Vector3(12,0,0), k, 2.0-k)
@@ -22,7 +23,7 @@ func run():
 			var foot: Vector3 = s.legs[0].foot
 			await physics_frame
 			if i==2:
-				assert(is_equal_approx(s.motion.length(),2.3*(2-k)))
+				assert(is_equal_approx(s.motion.length(),3.6*(2-k)))
 			if s.legs[0].planted and s.legs[0].foot == foot:
 				planted += 1
 			states[s.state]=true

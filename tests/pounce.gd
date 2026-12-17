@@ -13,7 +13,7 @@ func run():
 	for mode in ["hit","dodge","injured","interrupt"]:
 		player.position = Vector3.ZERO
 		player.health = 100
-		var s = spawn.create(Vector3(2.4,0,0))
+		var s = spawn.create(Vector3(4.35,0,0))
 		s.attack.timing = 1
 		if mode=="injured":
 			s.strike(0,10,Vector3.RIGHT)
@@ -32,7 +32,7 @@ func run():
 				lowest = minf(lowest,s.position.y)
 				assert(player.health==100)
 				if mode=="interrupt":
-					for id in 6:
+					for id in 7:
 						s.strike(id,14,Vector3.LEFT)
 			if phase=="Pounce":
 				if takeoff<0:
@@ -53,8 +53,8 @@ func run():
 			assert(player.health == (100 if mode=="dodge" else 88))
 			if mode=="hit":
 				healthy_takeoff = takeoff
-				assert(takeoff>=20 and takeoff<26)
-				assert(s.attack.destination.distance_to(s.attack.origin)>1.4)
+				assert(takeoff>=15 and takeoff<20)
+				assert(s.attack.destination.distance_to(s.attack.origin)>3.2)
 			if mode=="injured":
 				assert(takeoff>healthy_takeoff and s.attack.strength<1)
 		s.queue_free()
@@ -64,7 +64,7 @@ func run():
 		await physics_frame
 		if close.attack.state=="Pounce":
 			break
-	assert(close.attack.state=="Pounce" and close.attack.duration>=0.18 and close.attack.duration<0.23)
+	assert(close.attack.state=="Pounce" and close.attack.duration>=0.11 and close.attack.duration<0.14)
 	close.queue_free()
 	await physics_frame
 	player.position=Vector3(6,0,0)

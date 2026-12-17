@@ -113,3 +113,21 @@ No pending implementation stage. The model uses sampled contacts, a scalar speed
 Overflow now starts from cursor demand at 720°/s. A flick finishes its remaining angle unless reversed or released. Passive alignment cannot arm a hit by itself. Sever and shell losses are 0.50 and 0.85, recovery 0.075 s and pressure resistance 0.45.
 
 Godot 4.6.1 passed 120-frame startup and brake, stance, momentum, regions, sweep, impact and controls. The old fixed speed assertion failed and now checks retained energy and angular speed against tuning. The fast cursor sweep removed two legs. At 11 m/s the next contact deflected at 7.89 m/s. A HUD UID warning fell back to the script path. Manual flick and resistance feel remain unverified.
+
+## Aggressive spider overhaul
+Pursuit now uses a single mobility curve, faster steps and a recentered footprint. Prepared attacks use bounded velocity lead, a 0.12 s minimum flight and a low one-sided lunge. Crawl, damage, gait and climb checks passed. The old short hop exceeded the frame displacement bound, so jump height now scales down for short flights. Widened the physical and visual waist opening and started broadside cursor checks.
+
+The first broadside thrusts showed the rear legs screening the bridge. Repositioned the two rear pairs laterally and kept their normal live capsules. Cursor thrusts then split intact and three-leg targets at 0.85, 1.0 and 1.15 scale. The frontal control remained screened. Pounce timing, dodge, finishing sweeps and both terrain sizes passed. Added profile-weighted spawns, committed retreat and orbit movement, and F3 profile and attack inspection.
+
+A lateral runner initially outran the lead. Bounded prediction now permits up to 0.60 m extra lateral interception reach. The same WASD run was hit, and a post-launch reversal dodged. Measured 95%, 80%, 65% and 19% travel with six, four, three and two legs. Three- and four-leg tests landed both balanced leaps and one-sided lunges. Seeded profile checks passed after updating the former Reposition expectation to Circle. Reengagement now persists after an orbit. Added cursor cuts and thrusts during the normal recovery window.
+
+All 22 headless suites passed including 12 recovery-window cursor splits. Vulkan review showed overly long velocity lines, so the overlay now caps those lines and marks the committed landing separately. Exposed the injury curve in Ground mobility with the same speed fractions.
+
+### Session close · aggressive spiders · 2026-12-17
+Godot 4.6.1 Linux passed import, 120-frame startup and the final 22-suite run. Reviewed Vulkan frames for both size extremes and the updated F3 markers. Player and sweep code are unchanged. The wider visible waist, revised leg spread and 12.1 m/s threshold preserve actual chronological occlusion and the two death paths.
+
+- The committed moving-target leap covered 4.87 m in 0.443 s. A steady lateral run took one bite and a reversal after launch took none. Three and four legs still attacked with both broad and one-sided support. Two legs crawled and one remained damageable while down.
+- The seeded aggressive spider stayed committed after injury. The cautious spider retreated to 4.32 m, orbited about 89° and reengaged. The flanker orbited about 88° and switched sides after a miss. All three profiles appeared in the 12-spider run, which dealt 348 damage over 580 observed ticks. Worst observed headless interval was 9.49 ms.
+- Cursor-driven cuts and thrusts split intact and three-leg spiders at 0.85, 1.0 and 1.15 scale during staged broadside landing and recovery. The prior frontal fixture still glanced. Climbing, damaged detours, terrain, pressure, ordering, controls, health and reset passed.
+
+No open implementation stage. These tests establish repeatability, not live balance. Manually check the shortened telegraph, lateral lead, waist openings against moving crowds, one-sided gait and profile readability. Local probes can interrupt or reverse an orbit near hazards. Landing checks consider nearby bodies but cannot guarantee separation throughout flight. Rendering performance needs sustained playtesting.

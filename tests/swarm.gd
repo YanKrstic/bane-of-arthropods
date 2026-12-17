@@ -19,8 +19,11 @@ func run():
 	print("spawned ",count)
 	assert(count==spawner.limit and spawner.spawn()==null)
 	var traits := {}
+	var profiles := {}
 	for spider in get_nodes_in_group("spiders"):
+		profiles[spider.profile] = true
 		traits[spider.get_instance_id()] = spider.aggression
+	assert(profiles.size()==3)
 	assert(traits.values().min()<0.5 and traits.values().max()>0.7)
 	var max_dist := 0.0
 	var max_leg := 0.0

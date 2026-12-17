@@ -18,14 +18,14 @@ func run():
 	for i in range(1,6):
 		s.strike(i,12,Vector3.RIGHT)
 	await physics_frame
-	assert(s.state=="Down" and s.parts.size()==7)
+	assert(s.attack.state=="Crawl" and s.parts.size()==7)
 	for i in 100:
 		s.strike(-1,30,Vector3.RIGHT)
 		s.strike(-2,30,Vector3.RIGHT)
 	await physics_frame
 	assert(s.parts.size()==7 and s.legs.size()==2 and not s.is_queued_for_deletion())
 	s.strike(6,12,Vector3.RIGHT)
-	assert(s.parts.has(14) and s.parts.has(15))
+	assert(s.state=="Down" and s.parts.has(14) and s.parts.has(15))
 	s.strike(7,12,Vector3.RIGHT)
 	assert(get_nodes_in_group("spiders").is_empty() and s.parts.is_empty())
 	await physics_frame

@@ -15,7 +15,7 @@ func run():
 			s.strike(i,10,Vector3.LEFT)
 		for i in 65:
 			await physics_frame
-		assert(s.attack.state=="Incapacitated" and s.legs.size()==2)
+		assert(s.attack.state=="Crawl" and s.legs.size()==2)
 		for i in 2:
 			var knee: Vector3 = s.legs[0].knee
 			print("size ",k," down knee ",knee.y)
