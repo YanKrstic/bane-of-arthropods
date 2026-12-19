@@ -280,7 +280,7 @@ func resolve_motion(old_pose: Vector2, old_pitch: float, dt: float, fresh_input:
 	sweep.cut_loss = sever_energy_loss
 	sweep.push_loss = push_energy_loss
 	sweep.shell_loss = shell_energy_loss
-	var progress := sweep.scan(get_world_3d().direct_space_state, get_tree().get_nodes_in_group("spiders"),
+	var progress := sweep.scan(get_world_3d().direct_space_state, get_tree().get_nodes_in_group("damageable"),
 		to_global(Vector3(0.25,attack_height,0)), previous[0], previous[1], final[0], final[1], dt, minimum_speed,
 		player.in_combat and (pitch < old_pitch or (pitch == 0 and driven)), push_speed, global_position.y - previous[4], path)
 	pose = old_pose.lerp(candidate,progress)

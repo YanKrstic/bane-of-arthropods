@@ -51,6 +51,7 @@ static func mount_shell(body: RigidBody3D, shell: Node3D, radius: float):
 
 static func retire(spider, impulse: Vector3, split: bool):
 	spider.remove_from_group("spiders")
+	spider.remove_from_group("damageable")
 	spider.set_physics_process(false)
 	spider.parts.clear()
 	var spread: Vector3 = spider.basis.z * 2.3 if split else Vector3.ZERO

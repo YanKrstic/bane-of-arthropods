@@ -65,8 +65,12 @@ func draw(canvas, enemies: Array):
 	rows += "\nExit %.1f m/s    Last loss %.0f%%    Severed %d" % [sweep.exit_speed,100*sweep.last_loss,sword.swing_cuts]
 	var tree := hud.get_tree()
 	rows += "\nCorpse pieces %d    Debris total %d" % [tree.get_node_count_in_group("corpses"),tree.get_node_count_in_group("debris")]
+	var pool = hud.get_node("../Centipedes")
+	rows += "\nCells %d / %d    Break %.1f m/s" % [tree.get_node_count_in_group("cells"),pool.cell_budget,pool.break_speed]
 	rows += "\nLegs      Size / pace     m/s    State      Leg / waist"
 	var px := screen(camera.global_position-camera.basis.z*10).distance_to(screen(camera.global_position-camera.basis.z*10+camera.basis.x))
+	for chain in tree.get_nodes_in_group("centipedes"):
+		draw_chain(chain,px)
 	var panel := Vector2(canvas.size.x-380,20)
 	if enemies:
 		hud.draw_rect(Rect2(panel,Vector2(358,38+enemies.size()*42)),Color("101928de"))
@@ -120,7 +124,7 @@ func draw(canvas, enemies: Array):
 			hud.draw_circle(screen(leg.desired),6,GOLD,false,2)
 			hud.draw_circle(screen(leg.foot),4,GREEN if leg.planted else GOLD)
 			hud.draw_circle(screen(leg.knee),3,PINK)
-	hud.draw_rect(Rect2(22,98,410,292+enemies.size()*20),Color("101928de"))
+	hud.draw_rect(Rect2(22,98,410,312+enemies.size()*20),Color("101928de"))
 	canvas.label(Vector2(35,120),"Targets / sweep     Feet     Normals     Hitboxes",14)
 	for i in 4:
 		hud.draw_line(Vector2([35,160,205,280][i],126),Vector2([147,193,267,345][i],126),[GOLD,GREEN,AQUA,PINK][i],2)
@@ -133,3 +137,28 @@ func draw(canvas, enemies: Array):
 	canvas.label(Vector2(104,y), "Abdomen", 14, SHELLS[Damage.REAR])
 	canvas.label(Vector2(201,y), "Waist", 14, SHELLS[Damage.WAIST])
 	canvas.label(Vector2(270,y), "Recovery", 14, Color.ORANGE)
+
+func draw_chain(chain,px: float):
+	var head = chain.cells[0]
+	var point := screen(head.position)
+	var info := "%d cells   %s   %s   %.1f m/s" % [chain.cells.size(),chain.brain.state,
+		head.sample.mode,chain.motion.length()]
+	hud.draw_rect(Rect2(point+Vector2(-113,-58),Vector2(226,22)),Color("101928de"))
+	hud.label(point+Vector2(-106,-42),info,13,AQUA)
+	for cell in chain.cells:
+		var part: Dictionary = cell.parts[cell.uid]
+		var color := GOLD if cell.head else AQUA
+		var from := screen(part.a)
+		var to := screen(part.b)
+		var radius: float = part.radius*px
+		hud.draw_circle(from,radius,color,false,1,true)
+		if from.distance_to(to)>1:
+			hud.draw_circle(to,radius,color,false,1,true)
+		line(cell.position,cell.position+cell.sample.n*0.53,AQUA,2)
+		hud.label(screen(cell.position)+Vector2(-6,4),str(cell.uid),13,Color.WHITE)
+		for leg in cell.legs:
+			hud.draw_circle(screen(leg.target),4,GOLD,false,1)
+			hud.draw_circle(screen(leg.foot),3,GREEN if leg.planted and leg.phase>=leg.SWING else GOLD)
+			hud.draw_circle(screen(leg.knee),2,PINK)
+	for tip in chain.brain.tips(head):
+		hud.draw_circle(screen(tip),5,Color.RED if chain.brain.state=="Lunge" else GOLD)

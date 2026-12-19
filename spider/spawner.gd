@@ -61,6 +61,10 @@ func spawn():
 		for enemy in enemies:
 			if enemy.position.distance_to(hit.position+Vector3.UP*0.83*k)<1.78*(k+enemy.size_factor):
 				clear = false
+		for cell in get_tree().get_nodes_in_group("cells"):
+			if cell.global_position.distance_to(hit.position+Vector3.UP*0.83*k)<1.4+2.05*k:
+				clear = false
+				break
 		if clear:
 			return create(hit.position,k,randf_range(min_speed,max_speed),true)
 	return null

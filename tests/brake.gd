@@ -22,7 +22,7 @@ func run():
 	await settle()
 	var dummy := Target.new()
 	current_scene.add_child(dummy)
-	dummy.add_to_group("spiders")
+	dummy.add_to_group("damageable")
 	var tip: Vector3 = sword.previous[1]
 	var point := tip.rotated(Vector3.UP,-0.055)
 	dummy.parts[0] = {"a":point,"b":point,"id":0,"radius":0.02}

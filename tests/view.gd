@@ -8,6 +8,9 @@ func run():
 	await scene_changed
 	await physics_frame
 	await physics_frame
+	var pool = current_scene.get_node("Centipedes")
+	pool.circle_chance = 0
+	pool.create(Vector3(1.7,0,3.9),Vector3.RIGHT,9)
 	var spawn = current_scene.get_node("Spawner")
 	spawn.profile_weights = Vector3.UP
 	var example = spawn.create(Vector3(3,0,0),1.15,0.9,true)

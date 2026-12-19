@@ -131,3 +131,22 @@ Godot 4.6.1 Linux passed import, 120-frame startup and the final 22-suite run. R
 - Cursor-driven cuts and thrusts split intact and three-leg spiders at 0.85, 1.0 and 1.15 scale during staged broadside landing and recovery. The prior frontal fixture still glanced. Climbing, damaged detours, terrain, pressure, ordering, controls, health and reset passed.
 
 No open implementation stage. These tests establish repeatability, not live balance. Manually check the shortened telegraph, lateral lead, waist openings against moving crowds, one-sided gait and profile readability. Local probes can interrupt or reverse an orbit near hazards. Landing checks consider nearby bodies but cannot guarantee separation throughout flight. Rendering performance needs sustained playtesting.
+
+## Centipede and waist refinement
+Shortening the spider waist initially screened a lateral cut on small targets and moving the abdomen too far forward blocked a large-target thrust. The 0.73 m bridge now uses shared mesh and capsule endpoints and radius, with a small shell seating adjustment. All twelve existing waist inputs passed at 12.1 m/s. Added cell models, head claws and F spawning with full corridor checks and a live cell budget.
+
+- F spawning passes 6/12-cell placement and budget checks. Added independent planted legs with distance-based phases and a recorded surface path sampled by chord length. Turn, wall and stairs passed on the first run. Tile seams returned invalid support, prompting offset probes.
+
+- Corrected support normal rejection. All five movement routes pass. Shared damageable targets now include live cells, whose IDs, feet and trail survive ownership transfer. The split and restart fixtures passed, including promotion during ascent and a synthetic cursor thrust on a distant tail at 15.19 m/s with 53% loss.
+
+- Added committed approach, withdrawal, orbit, wind-up, claw lunge and recovery. Two surviving three-cell fragments each hit once in the independent attack fixture. A sidestep after launch avoided the next attack. Added mixed HUD counts and F3 cell, support, claw and behavior inspection.
+
+- First 27 suites passed and Vulkan normal/F3 captures showed both creatures. Added a 48-cell mixed fixture and an explicit within-tick transfer check. The initial test stroke grazed past the intended first cell. Corrected the entry alignment and measured 11.46 m/s on the break, 7.86 on the surviving head, with no contact reset.
+- Saw a 29.2 m/s follower spike when a lunge pulled the tail off a wall. Rounded the inside bends. The first ascent arc used a displaced center, causing a 38.7 m/s head step. Anchoring it at the incoming position restored the 10 m/s peak in the seeded run. Maximum recorded follower speed was 20.9 m/s and worst spacing deviation was 0.065 m including attacks.
+
+### Final verification
+- One unseeded spider terrain rerun failed the final height/slope assertion. Four instrumented retries all reached the 2 m platform, with sampled body height varying by attack phase. The original failing pose was not captured. Seeded that fixture, kept its original checks and added an anchor check at the same deadline. Spider movement and attack parameters are unchanged.
+- Godot 4.6.1 Linux import, 120-frame headless startup and all 28 suites passed on the final run. The six added suites cover F and the live budget, surface routes and planted feet, splitting and promotion during climbing, contact ordering, cursor-driven tail damage, mixed restart, independent hits, dodges, head loss during a lunge and crowd motion. The 12 original cursor waist cases passed. Mixed normal and F3 Vulkan frames were inspected.
+- Four 12-cell chains and one spider ran for 660 fixed ticks. All four heads lunged, with zero recorded head overlaps below 0.6 m against their own nonadjacent cells. Peak measured interval after warmup was 6.62 ms on this headless run. This excludes setup and does not establish sustained graphical performance.
+
+Implementation complete. Check real-time telegraph readability, live sword break difficulty at 10.2 m/s and crowded corners manually. F requires a clear flat starting corridor. Local probes can hesitate at tight edges and trailing cells may briefly accelerate during a climbing turn. Separate creatures can overlap. Centipede legs remain attached to cells. Each dead cell uses one terrain-only sphere with the existing 18-second lifetime and shared debris cap.

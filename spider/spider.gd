@@ -62,7 +62,7 @@ var attack := preload("res://spider/attack.gd").new()
 @export_range(0.02, 0.15) var joint_compliance := 0.10
 @export_group("Body impacts")
 @export_range(8, 32, 0.1) var body_sever_speed := 12.1
-@export_range(0.15,0.24) var waist_radius := 0.195
+@export_range(0.15,0.24) var waist_radius := 0.215
 @export_range(0.6,1.6) var base_mass := 1.0
 var effective_mass := 1.0
 var compression := 0.0
@@ -85,6 +85,7 @@ var state := "Pursuit"
 
 func _ready():
 	add_to_group("spiders")
+	add_to_group("damageable")
 	# Bake dimensions once. Never scale the traversal frame or top-level legs.
 	var k := size_factor
 	effective_mass = clampf(base_mass*k*k,0.65,1.65)
@@ -95,8 +96,11 @@ func _ready():
 	behavior.flanking = profile=="Flanker"
 	attack.timing = randf_range(0.96,1.04)*lerpf(1.15,0.96,aggression)
 	attack.interval = randf_range(0.94,1.06)*lerpf(1.17,0.94,aggression)
-	thorax = Forms.orb(self,Vector3.ZERO,0.51*k,Color("752940"))
-	abdomen = Forms.orb(self, Damage.ABDOMEN*k, 0.54*k, Color("361d3d"))
+	# Seat the smaller shells around the bridge without raising the
+	# traversal anchor, hips or attack trajectory.
+	var seat := Vector3.UP*maxf(0,1.0-k)*0.48
+	thorax = Forms.orb(self,seat,0.51*k,Color("752940"))
+	abdomen = Forms.orb(self,seat+Damage.ABDOMEN*k, 0.54*k, Color("361d3d"))
 	warning_mark = Forms.box(abdomen,Vector3(0,0.49,0)*k,Vector3(0.17,0.1,0.42)*k,Color("ef5d42"))
 	waist = Forms.rod(self, waist_radius*k, Color("ea754a"), 1.0)
 	for side in [-1,1]:
@@ -135,8 +139,8 @@ func update_bridge():
 	# Raise the joint as the resting stance lowers. It still travels with
 	# the body during a crouch, leap, recoil or change of surface.
 	var k := size_factor
-	bridge_height = clampf(1.025-resting_height(),0.12*k,0.50*k)
-	Forms.link(waist,Vector3(0,bridge_height,0.32*k),Vector3(0,bridge_height,1.18*k))
+	bridge_height = clampf(0.995-resting_height(),0.055*k,0.48*k)
+	Forms.link(waist,Vector3(0,bridge_height,Damage.BRIDGE_START*k),Vector3(0,bridge_height,Damage.BRIDGE_END*k))
 
 func strike(id: int, force: float, v: Vector3, contact := Vector3.INF):
 	if id == Damage.WAIST:

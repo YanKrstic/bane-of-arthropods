@@ -1,0 +1,54 @@
+extends RefCounted
+
+const Forms = preload("res://forms.gd")
+const LINK := 0.76
+const SWING := 0.44
+var side: int
+var phase: float
+var planted := false
+var foot: Vector3
+var origin: Vector3
+var target: Vector3
+var knee: Vector3
+var upper: MeshInstance3D
+var lower: MeshInstance3D
+var joint: MeshInstance3D
+
+func _init(cell, sign_x: int, offset: float):
+	side = sign_x
+	phase = fposmod(offset + (0.5 if side==1 else 0.0),1)
+	upper = Forms.rod(cell,0.069,Color("166778"))
+	lower = Forms.rod(cell,0.057,Color("e19439"),0.22)
+	joint = Forms.orb(cell,Vector3.ZERO,0.085,Color("ffbf47"))
+
+func solve(cell, space, travel: float, cycles: float, initial := false):
+	var out: Vector3 = cell.basis.x*side
+	var up: Vector3 = cell.basis.y
+	var hip: Vector3 = cell.position+out*0.23
+	var old := phase
+	phase = fposmod(phase+travel*cycles,1)
+	var reach := hip.distance_to(foot)
+	if initial or phase<old or reach>1.47:
+		origin = foot
+		var lead := 0.0 if initial else minf(0.46,0.39/cycles)
+		var start: Vector3 = cell.sample.p+out*1.02-cell.basis.z*lead
+		var hit: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(hip,start,1))
+		if not hit:
+			hit = space.intersect_ray(PhysicsRayQueryParameters3D.create(start,start-up*1.37,1))
+		target = hit.position if hit else hip+out*0.53-up*0.57
+		planted = not hit.is_empty() and hip.distance_to(target)<1.48
+		if initial or reach>1.47:
+			foot = target
+			origin = target
+	if phase<SWING:
+		var t := phase/SWING
+		foot = origin.lerp(target,smoothstep(0,1,t))+up*sin(t*PI)*0.17
+	else:
+		foot = target
+	var chord := (foot-hip).limit_length(2*LINK-0.005)
+	foot = hip+chord
+	var pole := (out+up*0.7).slide(chord.normalized()).normalized()
+	knee = hip+chord*0.5+pole*sqrt(maxf(0,LINK*LINK-chord.length_squared()*0.25))
+	joint.position = cell.to_local(knee)
+	Forms.link(upper,cell.to_local(hip),joint.position)
+	Forms.link(lower,joint.position,cell.to_local(foot))

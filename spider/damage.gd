@@ -7,7 +7,9 @@ const Debris = preload("res://spider/debris.gd")
 const FRONT = -1
 const REAR = -2
 const WAIST = -3
-const ABDOMEN = Vector3(0,0,1.50)
+const BRIDGE_START := 0.375
+const BRIDGE_END := 1.105
+const ABDOMEN = Vector3(0,0,1.485)
 
 static func capsule(id: int, a: Vector3, b: Vector3, radius: float, mass: float) -> Dictionary:
 	return {"mass":mass,"id":id,"a":a,"b":b,"radius":radius}
@@ -23,11 +25,13 @@ static func sync(spider, dt := 0.0):
 	var k: float = spider.size_factor
 	var mass: float = spider.effective_mass
 	var frame: Transform3D = spider.global_transform
-	parts[WAIST] = capsule(WAIST, frame*Vector3(0,spider.bridge_height,0.52*k), frame*Vector3(0,spider.bridge_height,0.98*k), spider.waist_radius*k,mass)
+	var r: float = spider.waist_radius*k
+	parts[WAIST] = capsule(WAIST, frame*Vector3(0,spider.bridge_height,BRIDGE_START*k+r),
+		frame*Vector3(0,spider.bridge_height,BRIDGE_END*k-r),r,mass)
 	parts[WAIST].region = "Waist"
-	parts[FRONT] = capsule(FRONT, frame.origin, frame.origin, 0.51*k,mass)
+	parts[FRONT] = capsule(FRONT, spider.thorax.global_position, spider.thorax.global_position, 0.51*k,mass)
 	parts[FRONT].region = "Front"
-	parts[REAR] = capsule(REAR, frame*(ABDOMEN*k), frame*(ABDOMEN*k), 0.54*k,mass)
+	parts[REAR] = capsule(REAR, spider.abdomen.global_position, spider.abdomen.global_position, 0.54*k,mass)
 	parts[REAR].region = "Abdomen"
 	# Share the shell recoil latch. Waist contact is always independent.
 	parts[REAR].contact_id = FRONT

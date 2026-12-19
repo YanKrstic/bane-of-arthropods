@@ -141,7 +141,7 @@ func resolve(hit: Dictionary):
 		loss = push_loss * clampf(last_strength/5,0.3,1)
 		loads[hit.key] = {"direction": (impact.normalized()-contact_normal*0.4).normalized(),
 			"along":hit.along, "weight":clampf(0.45+last_strength*0.09,0.45,1.0)}
-	elif last_result in ["Sever","Kill","Split"]:
+	elif last_result in ["Sever","Kill","Split","Break"]:
 		loss = cut_loss
 	elif last_result in ["Glance","Body"]:
 		# Glancing contacts slide more easily than a direct blow.

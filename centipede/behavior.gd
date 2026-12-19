@@ -1,0 +1,114 @@
+extends RefCounted
+
+const Surface = preload("res://centipede/surface.gd")
+var state := "Pursue"
+var timer := 0.0
+var cooldown := 0.0
+var side := 1
+var direction := Vector3.FORWARD
+var landed := false
+var opening := 0.0
+
+func begin(mode: String, seconds: float):
+	state = mode
+	timer = seconds
+
+func choose(config, injured := false):
+	if state in ["Windup","Lunge","Recover"]:
+		return
+	side = 1 if randf()>0.5 else -1
+	if injured and randf()<config.retreat_chance:
+		begin("Withdraw",randf_range(1.1,1.65))
+	elif randf()<config.circle_chance:
+		begin("Orbit",randf_range(1.5,2.6))
+	else:
+		begin("Pursue",0)
+
+func tick(c, space, dt: float):
+	var cfg = c.config
+	var head = c.cells[0]
+	var delta: Vector3 = c.player.position-head.sample.p
+	var toward := delta.slide(Vector3.UP)
+	var distance := toward.length()
+	var aim := toward.normalized()
+	timer = maxf(0,timer-dt)
+	cooldown = maxf(0,cooldown-dt)
+	c.motion = Vector3.ZERO
+	if state=="Lunge":
+		var before := tips(head)
+		c.advance(space,direction,cfg.attack_speed*dt,dt,true)
+		pose(c,space,dt,0)
+		if not landed:
+			test_claws(c,space,before,tips(head))
+		if timer<=0 or c.blocked:
+			begin("Recover",0.32)
+			cooldown = cfg.cooldown
+		return
+	if state=="Windup":
+		# Track within the neck's reach until commitment. Trail positions
+		# remain fixed while the first cells rear and the mandibles open.
+		var yaw: float = head.sample.f.signed_angle_to(aim,Vector3.UP)
+		direction = head.sample.f.rotated(Vector3.UP,clampf(yaw,-0.72,0.72)).slide(Vector3.UP).normalized()
+		pose(c,space,dt,1)
+		if timer<=0:
+			landed = false
+			begin("Lunge",clampf(distance-0.46,0.55,cfg.attack_reach)/cfg.attack_speed)
+		return
+	if state=="Recover":
+		pose(c,space,dt,0)
+		if timer<=0:
+			side *= -1
+			begin("Orbit" if not landed or randf()<cfg.circle_chance else "Withdraw",randf_range(1.1,1.8))
+		return
+	if state=="Withdraw" and timer<=0:
+		begin("Orbit",1.35)
+	if state=="Orbit" and timer<=0:
+		begin("Pursue",0)
+	if state=="Pursue" and cooldown<=0 and distance<=cfg.attack_reach and distance>0.68 \
+			and absf(delta.y+cfg.clearance)<0.5 and head.sample.mode=="Floor" \
+			and head.sample.f.dot(aim)>0.76 and not Surface.ray(space,head.position,c.player.position+Vector3.UP*0.9):
+		begin("Windup",cfg.windup)
+		direction = aim
+		pose(c,space,dt,0.1)
+		return
+	var desired := toward
+	if state=="Orbit":
+		desired = aim.cross(Vector3.UP)*side+aim*clampf((distance-3.3)*0.82,-1.5,1.5)
+	elif state=="Withdraw":
+		desired = -aim+aim.cross(Vector3.UP)*side*0.6
+	elif distance<1.6 and head.sample.f.dot(aim)<0.5:
+		# Make room for another approach instead of orbiting at minimum radius.
+		begin("Withdraw",0.74)
+	if maxf(absf(head.position.x),absf(head.position.z))>13.2:
+		desired = -head.position
+	c.advance(space,desired,c.pace*dt,dt)
+	pose(c,space,dt,0)
+
+func pose(c,space,dt: float,target: float):
+	opening = move_toward(opening,target,dt*(9 if target==0 else 1.2/c.config.windup))
+	for i in c.cells.size():
+		var cell = c.cells[i]
+		var height := opening*maxf(0,0.44-i*0.17)
+		cell.lift = move_toward(cell.lift,height,dt*3.8)
+	var head = c.cells[0]
+	head.aim = direction if state=="Windup" else Vector3.ZERO
+	c.animate(space,dt)
+	head.pose_claws(opening)
+
+func tips(head) -> Array:
+	var result := []
+	for pair in head.claws:
+		result.append(pair[1].to_global(Vector3.UP*0.5))
+	return result
+
+func test_claws(c, space, before: Array, after: Array):
+	var p: Vector3 = c.player.position
+	for i in 2:
+		var near := Geometry3D.get_closest_points_between_segments(before[i],after[i],p+Vector3.UP*0.32,p+Vector3.UP*1.53)
+		if near[0].distance_to(near[1])>0.39:
+			continue
+		if Surface.ray(space,c.cells[0].position,near[0]) or Surface.ray(space,near[0],near[1]):
+			continue
+		landed = true
+		c.player.bite(c.config.damage)
+		return

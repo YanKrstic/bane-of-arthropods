@@ -1,6 +1,6 @@
 # Bane of Arthropods
 
-A 3D combat and procedural locomotion lab. Spiders die only when you sever the waist or remove all eight legs. Steer a sword through an articulated spider's legs, then watch how its gait and route change. The arena starts empty so you can practice the controls before pressing **G**.
+A 3D combat and procedural locomotion lab. Spiders die only when you sever the waist or remove all eight legs. Steer a sword through an articulated spider's legs, then watch how its gait and route change. The arena starts empty. Press **G** for a spider or **F** for a centipede. Cutting a long centipede in half can leave you fighting two.
 
 ## Run on Linux
 
@@ -24,6 +24,7 @@ If installed on PATH, use `export GODOT=godot`. The arena and models are assembl
 | Hold and move inward / outward | Retract or thrust along your current aim |
 | Release | Disable damage immediately, raise the sword and resume cursor facing |
 | G | Request a spider near the preferred seven-metre radius |
+| F | Spawn a centipede on a clear stretch of terrain |
 | F3 | Toggle the live inspection overlay |
 | R | Reload the arena at any time, including after death |
 
@@ -33,6 +34,8 @@ Inside the ±78° arc, only the sword turns. A flick outside the arc turns the b
 
 ## Experiments
 
+- **Centipedes.** Follow the teal shells and look for the lime crest and gold claws. The head leads each cell around turns and over walls. Sidestep when the front rises and the claws open. Only the claw tips can hit you, once per committed lunge. Expect circling, withdrawal and approaches from different sides.
+- **Splitting.** Slice or thrust through a shell at 10.2 m/s effective speed. Weaker hits push that cell and resist the sword. Legs support the gait and stay attached. Each run of at least three cells survives with its first cell as head. Destroying cell five of ten leaves independent groups of four and five. Removing a head can promote its neighbor. Aim for a cut that leaves one or two cells on a side to turn that entire side into debris.
 - **Opening strike.** Spawn one spider and let it approach. Press and hold as it enters reach. Change aim during the descent and watch the tip sweep in F3. Release near the spider to check that raising causes no hits.
 - **Follow-through.** Sweep across several knees. The first cut slows the rest of that stroke, including inside a single tick. A fast stroke can still cut twice. Pull back or reverse to regain control. Continuing to press through a shell meets heavier resistance. Try clearing a flank before aiming at the waist.
 - **Piercing.** With the sword level, move inward to the inner arc and then quickly out to the outer arc on the same ray. Try to meet the spider near the tip during extension. A pure pullback is harmless. Withdraw clear of the part before striking it again.
@@ -42,13 +45,15 @@ Inside the ±78° arc, only the sword turns. A flick outside the arc turns the b
 - **Feedback.** Look for a short trail on fast swings, amber sparks that grow with limb deflection, blue shell hits, silver waist glances, a wider ring on heavy resistance, cyan rings on piercing contacts, red on severing and pink on body splits.
 - **Adaptation.** Back away after severing legs. Look for slower movement, leaning and regrouped steps. By default the spider needs five legs and some support on both sides to climb. Three or four surviving legs can still propel a full leap if they span both sides and front and rear. A narrow or one-sided base produces a shorter, lower lunge. Two legs allow a slow crawl without attacks. One leg leaves the spider incapacitated. Its surviving legs remain targets. Incapacitated spiders count toward the enemy cap until killed or reset.
 - **Terrain.** From the origin hold W+D for the stairs up the platform. Two slopes flank them. S+A leads to uneven tiles. W+A leads to the orange L wall and S+D to the straight block. Lure a spider across a wall and watch it turn onto the face, round the rim and descend. The floor grid uses two-metre intervals.
-- **Crowds and reset.** Tap G repeatedly. Spawn attempts check the terrain, player and other spiders. If the ring is crowded, nearby radii are tried. Requests fail safely if no site is available or the cap of 12 is reached. Size and pace vary independently. Stand still to test pounce contact and death. R clears all enemies and debris. Detached limbs and corpses persist for 18 seconds unless the 72-body budget is reached first. Oldest pieces retire first.
+- **Crowds and reset.** Tap G repeatedly. Spawn attempts check the terrain, player and both enemy types. If the ring is crowded, nearby radii are tried. Requests fail safely if no site is available or the spider cap of 12 is reached. F checks the entire body corridor and may skip a request if the floor is crowded or fewer than the minimum cells fit the budget. Splits never consume extra cells. Size and pace vary independently. Stand still to test pounce contact and death. R clears all enemies and debris. Detached limbs and corpses persist for 18 seconds unless the 72-body budget is reached first. Oldest pieces retire first.
 
 ## Inspection and tuning
 
 F3 shows the projected cursor, pale blue sector, cyan target and gold actual blade samples. Compare stance, movement speed, pitch, vertical tip speed, body and combat reference yaw, overflow direction, local sword angle and extension. Cut and Pierce show raw tip components. The last contact reports its type, region, result and effective speed after weighting. A red point and short white line mark contact and normal. Arm shows shoulder-to-hand length as a percentage of anatomical length. Resistance shows the fraction of this tick’s intended pose change withheld. Exit is the remaining blade speed at the end of the tick in m/s. Last loss reports the fraction of energy spent on the most recent contact. Severed counts legs during the continuous stroke and resets at rest, on reversal or release. The corpse count is the number of shell bodies and is included in total debris.
 
 Front volumes are blue, abdomen purple, waist orange and leg hitboxes pink. White probes, gold foot targets, green planted feet, cyan normals and orange recovery rings show gait and impact response. During deflection, cyan lines show the procedural limb target and orange lines show the constrained pose. Each spider row shows the limb mask and count, size and pace multipliers, current speed, attack or traversal state and leg / waist thresholds in m/s. Match numbered spiders to the right panel for relative mass, temperament, behavior and seconds remaining, attack state, support mode, mobility percentage, retreat probability and angular displacement since orbit entry. A cyan ring marks the committed landing point. Gold motion lines are capped at two metres.
+
+Centipede labels show live length, action, local surface mode and head speed. F3 shows persistent cell IDs and volumes, support normals, knees, steps and claw tips. Red tips are active. The left panel shows the live cell budget and break threshold. A teal flash marks a destroyed cell.
 
 | Inspector node | Tuning |
 | --- | --- |
@@ -57,6 +62,10 @@ Front volumes are blue, abdomen purple, waist orange and leg hitboxes pink. Whit
 | Sword, Inertia and Guard | Angular and Radial Response, speed caps, Guard Degrees, Descend Speed and Raise Speed. Higher response follows faster. Pitch rates use radians per second |
 | Sword, Blade and Impact | Minimum Speed for body hits, Push Speed for legs, Cutting and Piercing Effectiveness, Impact Resistance and Feedback Intensity. Set intensity to zero to hide effects |
 | Sword → Impact | Sever Energy Loss 0.50, Push Energy Loss 0.28 and Shell Energy Loss 0.85 set baseline fractions. Impact Recovery sets the forward brake interval in seconds (0.075). Impact Resistance (0.45) governs ongoing pressure |
+| Centipedes in `main.tscn` → Spawning | Minimum / Maximum Cells (6–12 including the head), Cell Budget (48 live cells) and preferred Spawn Distance |
+| Centipedes → Body | Spacing 0.78 m, Radius 0.36 m, Clearance 0.82 m and Break Speed 10.2 m/s |
+| Centipedes → Movement | Speed 3.25 m/s, Speed Variation ±13%, Bend Degrees per cell, Undulation and Gait Cycles Per Meter |
+| Centipedes → Ambush | Attack Reach 3.65 m, Attack Speed 10 m/s, Windup 0.29 s, Cooldown 1.05 s, Damage 14, Circle Chance and Retreat Chance after splitting |
 | Spawner → Variation in `main.tscn` | Min / Max Size (0.85–1.15) and Min / Max Speed (0.85–1.20). Set both ends of each to 1 for reference spiders |
 | Spawner → Temperament ranges | Profile Weights gives relative chances for Aggressive, Cautious and Flanker in X/Y/Z order (42/28/30 by default). Set one component to 1 and both others to 0 to isolate a profile. Trait pairs bound the profile-specific random values. Aggression affects interruption, retreat and attack timing. Retreat Chance and Circle Chance govern injury and approach decisions. Persistence shortens recovery after misses. Engagement scales the preferred launch range |
 | Spawner → Aftermath | Debris Lifetime in seconds and Debris Limit in rigid bodies |
@@ -65,7 +74,7 @@ Front volumes are blue, abdomen purple, waist orange and leg hitboxes pink. Whit
 | Spider → Temperament | Decision Interval 0.65 s, Stagger Time 0.22 s, Retreat Time 1.15 s, Circle Time 2.25 s, Orbit Degrees 90 and Orbit Radius Fraction 0.83. Retreat varies from about 0.8 to 1.5 s and circling from 1.5 to 3 s. Distance, angular progress and obstacles can end either early |
 | Spider → Pounce | Pounce Minimum, Attack Range, Windup Time, Jump Height, Jump Speed, Minimum Flight, Lunge Range, Prediction Time, Intercept Extension, Commitment, Landing Recovery, Bite Interval, Bite Damage and Contact Radius. Higher commitment retains more of the original wind-up aim |
 | Spider → Limb impacts | Sever Speed, Deflection Distance, Recovery Time, Leg Stiffness, Leg Damping and Joint Compliance. Higher compliance allows more relative length change |
-| Spider → Body impacts | Waist Radius (0.195 m before scaling) controls the mesh and capsule. Body Sever Speed controls waist splits only. Base Mass times size squared gives effective mass, clamped to 0.65–1.65 |
+| Spider → Body impacts | Waist Radius (0.215 m before scaling) controls the mesh and capsule. Body Sever Speed controls waist splits only. Base Mass times size squared gives effective mass, clamped to 0.65–1.65 |
 
 Pursuit starts at 3.6 m/s with a 0.105 s step time adjusted for size and pace. Reference pounce values are 4.5 m range, 0.19 s preparation, 11 m/s travel with a 0.12 s minimum flight, 0.25 s recovery and 0.75 s cooldown from landing. A low lunge has 2.65 m base range. Size, timing, engagement preference and lost support modify these values. Prediction is capped at 0.46 s. A lateral interception can add up to 0.60 m to a full leap after preparation.
 
@@ -80,8 +89,10 @@ GODOT="$GODOT" bash tests/run.sh
 "$GODOT" --audio-driver Dummy --fixed-fps 60 --script tests/view.gd --quit-after 80
 ```
 
-The first command runs 22 headless suites with synthetic inputs and fixed routes. The optional second command needs a display and writes two Vulkan frames to `/tmp/bane-false.png` and `/tmp/bane-true.png`. These checks do not measure subjective mouse feel or sustained graphical frame rate.
+The first command runs 28 headless suites with synthetic inputs and fixed routes. The six centipede suites cover F spawning, terrain and gait, repeated splits and same-sweep transfer, cursor hits on a distant tail, independent attacks, reset and a 48-cell mixed encounter. The optional second command needs a display and writes two Vulkan frames to `/tmp/bane-false.png` and `/tmp/bane-true.png`. These checks do not measure subjective mouse feel or sustained graphical frame rate.
 
 ## Limits
+
+Centipedes spawn on straight, flat corridors. Their heads record turns and surface transitions. Followers sample the same path at fixed chord distances. Tight turns can briefly accelerate trailing cells. Nonadjacent cells use steering avoidance and creatures can cross one another. Claws and legs may clip steep corners. Debris uses a sphere per cell and shares the spider cleanup limit.
 
 The surface controller targets static arena geometry. It uses local probes and short detours, so narrow ledges, complex corners or a moving target doubling back can cause hesitation or a repeat climb. There is no ceiling gait or global path planner. Feet can briefly tuck, stretch or clip during abrupt transitions. Spiders use soft separation and can overlap in crowds. The blade and screen-space effects can visually cross scenery. Terrain rays still block damage. The one-handed solver and compliant living legs use analytical poses. The sweep refines capsule entries within short sampled intervals. Very shallow grazes can be missed. Resistance slows the driven pose and yields to sustained pressure. The player can still walk through a contact. These are gameplay approximations. Retreat and circling use local probes on gentle ground. A crowded launch can be abandoned during preparation. Detached legs use two collision capsules. Shells use sphere proxies. Debris collides with terrain only. Pounces use a sampled ground corridor and avoid steep terrain or walls. The camera has no automatic occluder fading.
