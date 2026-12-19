@@ -65,6 +65,14 @@ func draw(canvas, enemies: Array):
 	rows += "\nExit %.1f m/s    Last loss %.0f%%    Severed %d" % [sweep.exit_speed,100*sweep.last_loss,sword.swing_cuts]
 	var tree := hud.get_tree()
 	rows += "\nCorpse pieces %d    Debris total %d" % [tree.get_node_count_in_group("corpses"),tree.get_node_count_in_group("debris")]
+	var fire = hud.get_node("../Fire")
+	rows += "\nFire zones %d    Burning %d    Heat %.0f%%   %.2f ms" % [fire.patches.size(),fire.burning.size(),
+		100*fire.player_part.heat/fire.player_part.threshold,fire.step_usec/1000.0]
+	for part in fire.burning:
+		if is_instance_valid(part.mesh):
+			hud.draw_arc(screen(part.mesh.global_position),9,-PI/2,-PI/2+TAU*part.remaining/part.duration,18,Color.ORANGE_RED,2)
+	for zone in fire.patches:
+		hud.label(screen(zone.center),"%.1fs" % zone.life,13,GOLD)
 	var pool = hud.get_node("../Centipedes")
 	rows += "\nCells %d / %d    Break %.1f m/s" % [tree.get_node_count_in_group("cells"),pool.cell_budget,pool.break_speed]
 	rows += "\nLegs      Size / pace     m/s    State      Leg / waist"
@@ -80,7 +88,7 @@ func draw(canvas, enemies: Array):
 		var at := panel+Vector2(12,44+index*42)
 		var color := GOLD if s.behavior.state=="Stagger" else AQUA if s.behavior.state=="Retreat" else Color.WHITE
 		canvas.label(at,"%d   %.2f×   %s   /   %s %.2f   /   %s" % [
-			index+1,s.effective_mass,s.profile,s.behavior.state,s.behavior.timer,s.attack.state],13,color)
+			index+1,s.effective_mass,s.profile,"Panic" if s.reaction.panic else "Avoid" if s.reaction.avoiding else s.behavior.state,s.behavior.timer,s.attack.state],13,color)
 		var mode := "Leap" if s.attack.wide_support(s) else "Lunge"
 		if s.legs.size()<s.pounce_minimum:
 			mode = "Ground"
@@ -124,7 +132,7 @@ func draw(canvas, enemies: Array):
 			hud.draw_circle(screen(leg.desired),6,GOLD,false,2)
 			hud.draw_circle(screen(leg.foot),4,GREEN if leg.planted else GOLD)
 			hud.draw_circle(screen(leg.knee),3,PINK)
-	hud.draw_rect(Rect2(22,98,410,312+enemies.size()*20),Color("101928de"))
+	hud.draw_rect(Rect2(22,98,410,332+enemies.size()*20),Color("101928de"))
 	canvas.label(Vector2(35,120),"Targets / sweep     Feet     Normals     Hitboxes",14)
 	for i in 4:
 		hud.draw_line(Vector2([35,160,205,280][i],126),Vector2([147,193,267,345][i],126),[GOLD,GREEN,AQUA,PINK][i],2)
@@ -142,6 +150,8 @@ func draw_chain(chain,px: float):
 	var head = chain.cells[0]
 	var point := screen(head.position)
 	var action: String = chain.brain.state if head.growth>=1 else "Grow %d%%" % (head.growth*100)
+	if chain.reaction.avoiding:
+		action = "Avoid"
 	var info := "%d cells   %s   %s   %.1f m/s" % [chain.cells.size(),action,
 		head.sample.mode,chain.motion.length()]
 	hud.draw_rect(Rect2(point+Vector2(-113,-58),Vector2(226,22)),Color("101928de"))

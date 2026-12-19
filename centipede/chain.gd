@@ -6,7 +6,9 @@ const Trail = preload("res://centipede/trail.gd")
 const Surface = preload("res://centipede/surface.gd")
 const Debris = preload("res://spider/debris.gd")
 
+var reaction := preload("res://fire/response.gd").new()
 var brain := preload("res://centipede/behavior.gd").new()
+@onready var fire = $"../../Fire"
 @onready var occupancy = $"../../Occupancy"
 var config
 var player: CharacterBody3D
@@ -39,6 +41,7 @@ func build(at: Vector3, forward: Vector3, count: int):
 			cell.promote()
 		else:
 			cell.connect_to(cells[i-1])
+		preload("res://fire/anatomy.gd").cell(fire,cell,cells[i-1] if i else null)
 	occupancy.chain(self)
 
 func heading(target: Vector3, ds: float) -> Vector3:
@@ -92,6 +95,7 @@ func advance(space, desired: Vector3, distance: float, dt: float, locked := fals
 
 func _physics_process(dt):
 	var space := player.get_world_3d().direct_space_state
+	reaction.update(fire,self,cells[0].position,player.position,dt)
 	brain.tick(self,space,dt)
 
 func impact(cell, impulse: Vector3, contact: Vector3):
@@ -114,11 +118,8 @@ func destroy_cell(cell, impulse: Vector3, contact: Vector3, blade_velocity: Vect
 	var rear := cells.slice(index+1)
 	cells.resize(index)
 	# Use the sweep's contact once, before either fragment is transferred.
-	var spray := blade_velocity.normalized()*impulse.length() if blade_velocity!=Vector3.ZERO else impulse
-	get_tree().call_group("blood","wound",cell.shell,contact,spray,cells.size()>=3 and rear.size()>=3)
-	for neighbor in [cells.back() if cells else null,rear.front() if rear else null]:
-		if neighbor:
-			get_tree().call_group("blood","fleck",neighbor.crest,contact+neighbor.basis.y*0.48,0.082)
+	if not impulse.is_zero_approx():
+		spray_cut(cell,contact,impulse,blade_velocity,rear)
 	occupancy.forget(self)
 	discard(cell,impulse,contact)
 	if rear.size()>=3:
@@ -217,3 +218,10 @@ func yield_space(space, obstruction: Dictionary, dt: float):
 		Trail.follow(cells,trail,config.spacing)
 	else:
 		Trail.trim_tail(cells,trail)
+
+func spray_cut(cell,contact: Vector3,impulse: Vector3,blade_velocity: Vector3,rear: Array):
+	var spray := blade_velocity.normalized()*impulse.length() if blade_velocity!=Vector3.ZERO else impulse
+	get_tree().call_group("blood","wound",cell.shell,contact,spray,cells.size()>=3 and rear.size()>=3)
+	for neighbor in [cells.back() if cells else null,rear.front() if rear else null]:
+		if neighbor:
+			get_tree().call_group("blood","fleck",neighbor.crest,contact+neighbor.basis.y*0.48,0.082)

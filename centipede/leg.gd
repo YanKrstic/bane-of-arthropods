@@ -56,7 +56,10 @@ func solve(cell, space, travel: float, cycles: float, initial := false, dt := 0.
 			origin = target
 	if phase<SWING:
 		var t := phase/SWING
-		foot = origin.lerp(target,smoothstep(0,1,t))+up*sin(t*PI)*0.17
+		var height := 0.17
+		if cell.get_parent().reaction.panic:
+			height += 0.075+0.035*sin(cell.uid+t*TAU)
+		foot = origin.lerp(target,smoothstep(0,1,t))+up*sin(t*PI)*height
 	else:
 		foot = target
 	release = maxf(0,release-dt)

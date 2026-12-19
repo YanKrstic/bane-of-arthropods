@@ -22,7 +22,8 @@ If installed on PATH, use `export GODOT=godot`. The arena and models are assembl
 | Press left mouse | Bring the sword down toward the visible cursor with a live damaging sweep |
 | Hold and move around the player | Steer the blade. Keep dragging past the arc to turn the body |
 | Hold and move inward / outward | Retract or thrust along your current aim |
-| Release | Disable damage immediately, raise the sword and resume cursor facing |
+| Release left mouse | Disable damage immediately, raise the sword and resume cursor facing |
+| Right mouse | Throw a Molotov at the terrain under the cursor, including while holding the sword out |
 | G | Request a spider near the preferred seven-metre radius |
 | F | Spawn a centipede on a clear stretch of terrain |
 | F3 | Toggle the live inspection overlay |
@@ -33,6 +34,11 @@ The cursor stays visible. During combat its position on the plane at sword heigh
 Inside the ±78° arc, only the sword turns. A flick outside the arc turns the body at up to 720°/s until the cursor is within reach, even after the mouse stops. Reverse to cancel the remaining turn and keep the new facing. Moving radially past full extension has no steering effect.
 
 ## Experiments
+
+- **Place a fire.** Right-click ahead of a pursuer. The bottle spins along a ballistic arc and breaks on its first terrain hit. The default range is 9 m and cooldown is 1.7 s. Try throwing over stairs or against a wall. A patch lasts 5.6 s and leaves a fading scorch.
+- **Watch the spread.** Aim near the edge of a group. Each exposed limb section, joint or shell heats separately. Fire can pass to neighbors or to another creature by contact. Cut off a burning leg and watch it keep burning on the floor. Sustained heat can sever a spider leg, destroy the waist or break a centipede cell. Thermal breaks follow the same survival and regrowth rules as cuts. Centipede legs remain attached to their cell.
+- **Watch the escape.** Enemies steer around flames and eventually risk a blocked route. Burning enemies interrupt attacks and run in curves with higher steps. A spider in flight finishes its arc harmlessly. Once no attached part is burning, surviving creatures resume their normal behavior.
+- **Avoid friendly fire.** Both a burning patch and contact with burning creatures or debris can ignite the player. Leave the flames and keep moving or fighting. One 3.2 s burn deals four ticks of 4 HP by default. Overlapping sources cannot stack the damage or refresh the timer. The player can reignite after 1.2 s of protection. Creature parts exhaust their fuel once and stay charred until removed. R clears all fire, cooldowns, scorch marks and debris.
 
 - **Centipedes.** Follow the teal shells and look for the lime crest and gold claws. The head leads each cell around turns and over walls. At close range, watch for a small head lift and hooks folding back. Step away before they snap shut for 7 damage. A higher rear signals the 14-damage lunge. Sidestep after launch. Both attacks require actual claw contact, hit once and share a cooldown. Expect circling, withdrawal and approaches from different sides.
 - **Splitting.** Slice or thrust through a shell at 12.24 m/s effective speed. Weaker hits resist the sword, twist the struck shell and bend its neighbors. Watch for a brief loss of footing and recovery. Legs support the gait and stay attached. Each run of at least three cells survives with its first cell as head. Destroying cell five of ten leaves independent groups of four and five. A replacement head grows on the first surviving cell over 1.5 seconds. Its crest pulses and changes color while eyes and claws emerge. It can move slowly and take hits but cannot attack until mature. Cutting farther down the chain preserves growth already underway. An original head keeps its attack cycle. Aim for a cut that leaves one or two cells on a side to turn that entire side into debris.
@@ -55,6 +61,8 @@ F3 shows the projected cursor, pale blue sector, cyan target and gold actual bla
 
 Front volumes are blue, abdomen purple, waist orange and leg hitboxes pink. White probes, gold foot targets, green planted feet, cyan normals and orange recovery rings show gait and impact response. During deflection, cyan lines show the procedural limb target and orange lines show the constrained pose. Each spider row shows the limb mask and count, size and pace multipliers, current speed, attack or traversal state and leg / waist thresholds in m/s. Match numbered spiders to the right panel for relative mass, temperament, behavior and seconds remaining, attack state, support mode, mobility percentage, retreat probability and angular displacement since orbit entry. A cyan ring marks the committed landing point. Gold motion lines are capped at two metres.
 
+The HUD shows Molotov cooldown and player burn time. F3 adds fire zone and burning part counts, player heat, the last heat step in milliseconds, zone lifetimes and orange burn timers. Look for Avoid or Panic in the creature readouts.
+
 Centipede labels show live length, action or head growth percentage, local surface mode and head speed. F3 shows persistent cell IDs and volumes, support normals, knees, steps and claw tips. Red tips are active. The left panel shows the live cell budget and break threshold. A teal flash marks a destroyed cell.
 
 | Inspector node | Tuning |
@@ -67,6 +75,11 @@ Centipede labels show live length, action or head growth percentage, local surfa
 | Centipedes in `main.tscn` → Spawning | Minimum / Maximum Cells (6–12 including the head), Cell Budget (48 live cells) and preferred Spawn Distance |
 | Centipedes → Body | Spacing 0.78 m, Radius 0.36 m, Clearance 0.82 m, Break Speed 12.24 m/s and Regeneration Time 1.5 s |
 | Centipedes → Impact response | Cell Mass (1.0) affects displacement, resistance and debris. Spring Stiffness (210) restores the pose and Spring Damping (22) controls oscillation |
+| Fire → Molotov | Throw Range 9 m, Cooldown 1.7 s, Radius 2.15 m, Patch Lifetime 5.6 s, Patch Limit 5. The oldest zone retires first |
+| Fire → Combustion | Flammability 4, Ignition Threshold 1, Burn Duration 4.8 s. Spread Chance 0.48 and Contact Chance 0.76 are per-second probabilities after heating. Panic Speed 1.34 multiplies available movement |
+| Fire → Combustion, structural failure | Heat Damage 1 per burning second. Limb Strength 3.1, Waist Strength 4.2, Cell Strength 3.85. These are separate from sword thresholds |
+| Fire → Player | Player Duration 3.2 s, Player Damage 4 and Damage Interval 0.65 s. Damage is applied on heat ticks |
+| Fire → Effects | Intensity 1, Light Limit 2 and Scorch Lifetime 19 s. Effect density drops in crowds independently of heat propagation |
 | Blood in `main.tscn` | Intensity (0–2) scales droplet count. Set to 0 to disable. Color defaults to light green `#A8F56A` and Player Color to red `#FF3439`. Up to 256 airborne droplets |
 | Blood → Bloodstains | Stain Lifetime 38 s, Stain Size 0.16 m and Stain Limit 512 at startup. Oldest marks are recycled first |
 | Blood → Surface traces | Trace Limit 192 at startup across creatures, debris and sword. Set to 0 to disable attached marks. Drip Chance 0.35 per fresh wound and Blade Traces enabled by default |
@@ -91,16 +104,21 @@ Impacts spend energy according to the result, effective mass and contact geometr
 
 Transverse motion, including the descending strike, uses a default multiplier of 1. Forward piercing ramps up over the distal blade, reaching 1.85 at 90% of blade length. The stronger component determines the hit. A retreating limb reduces effective speed. Default leg contact starts at 0.5 m/s, deflects up to 8 m/s and severs above 8 m/s. The waist must be hit above 12.1 m/s. Light contacts never accumulate toward a split.
 
+Set part defaults and light counts before running. A new enemy can register meshes with the Fire node, connect neighboring parts and provide callbacks for structural failure. The mount passed to register must move from the live actor to the debris body on detachment. The mesh keeps its heat, timer and char through that change.
+
 ## Automated checks
 
 ```bash
 GODOT="$GODOT" bash tests/run.sh
 "$GODOT" --audio-driver Dummy --fixed-fps 60 --script tests/view.gd --quit-after 80
+"$GODOT" --audio-driver Dummy --fixed-fps 60 --script tests/fire_view.gd --quit-after 80
 ```
 
-The first command runs 36 headless suites with synthetic inputs and fixed routes. Centipede checks cover F spawning, terrain and gait, repeated splits and same-sweep transfer, cursor hits on a distant tail, independent attacks, reset and a 48-cell mixed encounter. Three additional checks exercise spring propagation, head regrowth and interruption, debris settling and world-space droplets. Bite, stain and occupancy checks cover dodges, attack interruption, wall blocking, mixed crowds, split ownership, surface alignment, fading, recycling and lethal hits. The centipede bite and trace tests include point-blank and regenerated bites, diagonal cuts, debris transfer, pool limits and glancing terrain strikes. The optional second command needs a display and writes two Vulkan frames to `/tmp/bane-false.png` and `/tmp/bane-true.png`. These checks do not measure subjective mouse feel or sustained graphical frame rate.
+The first command runs 41 headless suites with synthetic inputs and fixed routes. Centipede checks cover F spawning, terrain and gait, repeated splits and same-sweep transfer, cursor hits on a distant tail, independent attacks, reset and a 48-cell mixed encounter. Three additional checks exercise spring propagation, head regrowth and interruption, debris settling and world-space droplets. Bite, stain and occupancy checks cover dodges, attack interruption, wall blocking, mixed crowds, split ownership, surface alignment, fading, recycling and lethal hits. The centipede bite and trace tests include point-blank and regenerated bites, diagonal cuts, debris transfer, pool limits and glancing terrain strikes. Five fire suites exercise throws and wall hits, localized ignition, contact occlusion, char, burn damage and restart, panic, thermal failures and a mixed crowd. The last two commands require a display and write normal and F3 frames to `/tmp/bane-{false,true}.png` and `/tmp/bane-fire-{false,true}.png`. These checks do not measure subjective mouse feel or sustained graphical frame rate.
 
 ## Limits
+
+Bottles collide with terrain. Creatures ignite from exposure to the fire. Heating samples contact every 0.1 s, so a very brief brush can be missed. The irregular footprint checks the struck face and nearby support. Fuel does not flow around corners. Panic uses local steering and can run into another hazard. High fire counts thin the visuals and can cause short frame spikes. Simultaneous structural failures are processed in batches of four.
 
 Centipedes spawn on straight, flat corridors. Their heads record turns and surface transitions. Followers sample the same path at fixed chord distances. Tight turns can briefly accelerate trailing cells. Occupancy checks cover each cell, including nonadjacent links on the same chain. Crowded chains may pause while a route clears. Claws and legs may clip steep corners. Each dead cell shares the spider cleanup limit and uses a convex shell plus two lower-leg capsules.
 

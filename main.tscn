@@ -8,7 +8,8 @@
 [ext_resource type="Script" uid="uid://dbnrdop6t8o6b" path="res://ui/hud.gd" id="6"]
 [ext_resource type="Script" uid="uid://d1c6begwtnxp2" path="res://centipede/spawner.gd" id="7"]
 [ext_resource type="Script" uid="uid://dcvbgcl0d2j6b" path="res://combat/blood.gd" id="8"]
-[ext_resource type="Script" path="res://arena/occupancy.gd" id="9"]
+[ext_resource type="Script" uid="uid://wvhh7fr8svt6" path="res://arena/occupancy.gd" id="9"]
+[ext_resource type="Script" uid="uid://3w3aejcennu3" path="res://fire/system.gd" id="10"]
 
 [node name="Arena" type="Node3D" unique_id=2112632667]
 script = ExtResource("1")
@@ -33,6 +34,9 @@ script = ExtResource("7")
 
 [node name="Blood" type="MultiMeshInstance3D" parent="." unique_id=668279179]
 script = ExtResource("8")
+
+[node name="Fire" type="Node3D" parent="." unique_id=313175646]
+script = ExtResource("10")
 
 [node name="HUD" type="Control" parent="." unique_id=1486586519]
 layout_mode = 3

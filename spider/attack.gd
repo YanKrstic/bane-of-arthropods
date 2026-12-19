@@ -182,7 +182,7 @@ func flight(s, t: float, dt: float):
 		leg.foot = airborne.lerp(leg.desired,smoothstep(0.62,1,t))
 		leg.planted = t>=1 and leg.supported
 		leg.solve(s.transform,dt,s.duration)
-	if not stopped and not hit and available(s) and (lunge or wide_support(s)):
+	if not s.reaction.panic and not stopped and not hit and available(s) and (lunge or wide_support(s)):
 		var axis: Vector3 = s.player.position
 		var pair := Geometry3D.get_closest_points_between_segments(last,s.position,
 			axis+Vector3.UP*0.32,axis+Vector3.UP*1.53)

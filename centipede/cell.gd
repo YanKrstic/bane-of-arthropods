@@ -78,7 +78,8 @@ func show_growth():
 	var t := smoothstep(0,1,growth)
 	var pulse := sin(growth*PI)*sin(growth*TAU*3)
 	crest.material_override.albedo_color = Color("29c5ae").lerp(Color("b5f050"),t)
-	shell.material_override.albedo_color = tint.lerp(Color("144752"),t)
+	var surface := tint.lerp(Color("144752"),t)
+	shell.material_override.albedo_color = surface.lerp(Color("201512"),0.88*shell.get_meta("charred",0.0))
 	crest.scale.y = 0.51+0.085*pulse
 	head.scale = Vector3.ONE*maxf(0.01,smoothstep(0.08,0.80,growth))
 	head.position.y = pulse*0.035
@@ -142,3 +143,7 @@ func strike(id: int, strength: float, impulse: Vector3, contact := Vector3.INF, 
 	if strength>chain.config.break_speed*0.7:
 		get_tree().call_group("blood","fleck",shell,contact,0.063)
 	return "Body"
+
+func burn_through():
+	if not parts.is_empty() and is_in_group("cells"):
+		get_parent().destroy_cell(self,Vector3.ZERO,position,Vector3.ZERO)

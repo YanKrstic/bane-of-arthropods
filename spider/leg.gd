@@ -107,7 +107,10 @@ func solve(body: Transform3D, dt: float, duration: float):
 	integrate(dt)
 	if swing < 1:
 		swing = minf(1,swing+dt/duration)
-		foot = origin.lerp(landing,smoothstep(0,1,swing))+up*sin(swing*PI)*0.26*factor
+		var lift_height := 0.26
+		if get_parent().reaction.panic:
+			lift_height += 0.11+0.04*sin(index+get_parent().limp*3)
+		foot = origin.lerp(landing,smoothstep(0,1,swing))+up*sin(swing*PI)*lift_height*factor
 		if swing>=1:
 			foot = landing
 			planted = landing_valid

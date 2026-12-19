@@ -11,6 +11,7 @@ const Forms = preload("res://forms.gd")
 var legs: Array[Node3D] = []
 @export var max_health := 100
 @onready var health := max_health
+var torso: MeshInstance3D
 var hurt := 0.0
 var phase := 0.0
 var in_combat := false
@@ -50,7 +51,7 @@ func _ready():
 	capsule.radius = 0.32
 	capsule.height = 1.85
 	Forms.collider(self,capsule,Vector3.UP*0.925)
-	Forms.box(self,Vector3.UP*1.08,Vector3(0.65,0.77,0.43),Color("24b7c8"))
+	torso = Forms.box(self,Vector3.UP*1.08,Vector3(0.65,0.77,0.43),Color("24b7c8"))
 	Forms.box(self,Vector3.UP*1.69,Vector3(0.48,0.49,0.48),Color("fff3cb"))
 	Forms.box(self,Vector3(0,1.7,-0.24),Vector3(0.42,0.15,0.08),Color("14263a"))
 	Forms.box(self,Vector3(0,1.42,0),Vector3(0.75,0.15,0.54),Color("ffb434"))
@@ -91,6 +92,11 @@ func bite(amount: int, contact := Vector3.INF, direction := Vector3.UP):
 	var blood = $"../Blood"
 	var point: Vector3 = contact if contact.is_finite() else position+Vector3.UP
 	blood.burst(point,direction.normalized()*clampi(amount,6,24),false,blood.player_color)
+	take_damage(amount)
+
+func take_damage(amount: int):
+	if health<=0 or amount<=0:
+		return
 	health = maxi(0,health-amount)
 	hurt = 0.23
 	if health == 0:

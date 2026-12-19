@@ -83,6 +83,12 @@ static func retire(spider, impulse: Vector3, split: bool, contact: Vector3):
 	var front := create(spider,center if split else center.lerp(back,0.5),k*k*(1.65 if split else 2.8),true)
 	var rear := front
 	if split:
+		# Retain a short charred stump if the bridge was burning.
+		var bridge = spider.fire.parts.get(spider.waist.get_instance_id())
+		if bridge and (bridge.remaining>0 or bridge.charred>0):
+			spider.waist.position -= spider.waist.basis.y*0.34
+			spider.waist.scale.y *= 0.32
+			spider.waist.reparent(front)
 		rear = create(spider,back,1.15*k*k,true)
 		# A small opening impulse scales with the actual cut.
 		var spread: Vector3 = spider.basis.z*minf(0.65,impulse.length()*0.035)

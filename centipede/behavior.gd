@@ -31,11 +31,27 @@ func tick(c, space, dt: float):
 	var toward := delta.slide(Vector3.UP)
 	var distance := toward.length()
 	var aim := toward.normalized()
+	if c.reaction.panic:
+		if state!="Panic":
+			c.occupancy.release(c)
+			begin("Panic",0)
+		var speed: float = c.pace*c.fire.panic_speed
+		if head.growth<1:
+			head.grow(dt)
+			speed *= 0.36
+		c.advance(space,c.reaction.heading,speed*dt,dt)
+		pose(c,space,dt,0)
+		return
+	if state=="Panic":
+		begin("Pursue",0)
+		cooldown = maxf(cooldown,0.26)
 	if head.growth<1:
 		# Keep the chosen maneuver queued. Travel slowly on the same
 		# surface path while the new head is unable to wind up or bite.
 		head.grow(dt)
 		var steer := -toward if state=="Withdraw" else toward
+		if c.reaction.avoiding:
+			steer = c.reaction.heading
 		c.advance(space,steer,c.pace*0.36*dt,dt)
 		pose(c,space,dt,0)
 		return
@@ -104,7 +120,7 @@ func tick(c, space, dt: float):
 		begin("Orbit",1.35)
 	if state=="Orbit" and timer<=0:
 		begin("Pursue",0)
-	if state=="Pursue" and cooldown<=0 and distance<=cfg.attack_reach and distance>0.36 \
+	if not c.reaction.avoiding and state=="Pursue" and cooldown<=0 and distance<=cfg.attack_reach and distance>0.36 \
 			and absf(delta.y+cfg.clearance)<0.5 and head.sample.mode=="Floor" \
 			and head.sample.f.dot(aim)>0.76 and not Surface.ray(space,head.position,c.player.position+Vector3.UP*0.9):
 		if distance<=cfg.bite_range:
@@ -128,6 +144,8 @@ func tick(c, space, dt: float):
 	elif state=="Pursue" and cooldown>0 and distance<=cfg.bite_range:
 		pose(c,space,dt,0)
 		return
+	if c.reaction.avoiding and state!="Withdraw":
+		desired = c.reaction.heading
 	c.advance(space,desired,c.pace*dt,dt)
 	pose(c,space,dt,0)
 

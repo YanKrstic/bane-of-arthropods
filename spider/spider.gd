@@ -47,6 +47,7 @@ var profile := "Aggressive"
 ## How much of the original wind-up aim to retain at launch.
 @export_range(0,1) var commitment := 0.12
 @export_range(0.1,1) var landing_recovery := 0.25
+var reaction := preload("res://fire/response.gd").new()
 var behavior := preload("res://spider/behavior.gd").new()
 var attack := preload("res://spider/attack.gd").new()
 @export_range(0.25,2) var bite_interval := 0.75
@@ -84,6 +85,7 @@ var limp := 0.0
 var player: Node3D
 var legs: Array[Leg] = []
 var parts := {}
+@onready var fire = $"../../Fire"
 @onready var occupancy = $"../../Occupancy"
 var before_angle: float
 var before_up: Vector3
@@ -135,6 +137,7 @@ func _ready():
 
 	update_bridge()
 	Damage.sync(self)
+	preload("res://fire/anatomy.gd").spider(fire,self)
 
 func mobility() -> float:
 	match legs.size():
@@ -193,27 +196,38 @@ func strike(id: int, force: float, v: Vector3, contact := Vector3.INF, blade_vel
 		# The final leg and its intact corpse are a single blade contact.
 		get_tree().call_group("blood","wound",rod,at,spray,false)
 		get_tree().call_group("blood","fleck",thorax,leg.hip+up*0.2,0.063)
-		Damage.detach(self, leg, v, at)
-		if legs.is_empty():
-			Damage.Debris.retire(self, v, false, at)
-			return "Kill"
-		update_bridge()
-		imbalance = 0
-		for remaining in legs:
-			imbalance += remaining.side/4
-		var center := Vector3.ZERO
-		for survivor in legs:
-			center += survivor.rest/legs.size()
-		for survivor in legs:
-			survivor.rebalance(center,legs.size())
-		recoil = v.limit_length(12)*(0.007/effective_mass)
-		if legs.size()<3:
-			if attack.state!="Pounce":
-				lose_support()
-		else:
-			behavior.hurt(self,force,true)
-		return "Sever"
+		return remove_leg(leg,v,at,force)
 	return "Miss"
+
+func burn_waist():
+	if not is_queued_for_deletion():
+		Damage.Debris.retire(self,Vector3.ZERO,true,waist.global_position)
+
+func burn_leg(leg):
+	if not is_queued_for_deletion() and leg in legs:
+		remove_leg(leg,Vector3.ZERO,leg.knee,0)
+
+func remove_leg(leg, v: Vector3, at: Vector3, force: float):
+	Damage.detach(self, leg, v, at)
+	if legs.is_empty():
+		Damage.Debris.retire(self, v, false, at)
+		return "Kill"
+	update_bridge()
+	imbalance = 0
+	for remaining in legs:
+		imbalance += remaining.side/4
+	var center := Vector3.ZERO
+	for survivor in legs:
+		center += survivor.rest/legs.size()
+	for survivor in legs:
+		survivor.rebalance(center,legs.size())
+	recoil = v.limit_length(12)*(0.007/effective_mass)
+	if legs.size()<3:
+		if attack.state!="Pounce":
+			lose_support()
+	else:
+		behavior.hurt(self,force,true)
+	return "Sever"
 
 func lose_support():
 	mouth.pose(0)
@@ -244,8 +258,20 @@ func _physics_process(dt):
 		Damage.sync(self, dt)
 		return
 	cooldown -= dt
-	behavior.tick(self,dt)
-	var attacking := behavior.state=="Pursuit" and attack.state!="Crawl" and attack.tick(self,dt)
+	reaction.update(fire,self,position,player.position,dt)
+	var attacking := false
+	if reaction.panic:
+		if attack.state=="Pounce":
+			# Finish the committed arc without an offensive contact.
+			attacking = attack.tick(self,dt)
+		elif legs.size()>=3:
+			attack.state = "Pursuit"
+			behavior.resume(self)
+			cooldown = maxf(cooldown,0.25)
+	else:
+		behavior.tick(self,dt)
+		var detouring := reaction.avoiding and attack.state=="Pursuit"
+		attacking = not detouring and behavior.state=="Pursuit" and attack.state!="Crawl" and attack.tick(self,dt)
 	if legs.size()<3 and attack.state=="Landing":
 		lose_support()
 	var charge := 0.0
@@ -273,6 +299,8 @@ func _physics_process(dt):
 		var angled := (wish+wish.cross(Vector3.UP)*behavior.side*0.72).normalized()
 		if behavior.safe(self,angled):
 			wish = angled
+	if reaction.panic or (reaction.avoiding and behavior.state in ["Pursuit","Circle"]):
+		wish = reaction.heading
 	wish = occupancy.steer(self,wish,pace*mobility(),up)
 	# Keep bodies outside the player even when crowded from behind.
 	if offset.length()<0.32+0.93*size_factor and absf(player.position.y-anchor.y)<0.7:
@@ -285,6 +313,8 @@ func _physics_process(dt):
 		wish = behavior.avoid(self,offset)
 	limp += dt*10
 	var speed := pace*mobility()
+	if reaction.panic:
+		speed *= fire.panic_speed
 	motion = wish.slide(Vector3.UP).limit_length()*speed
 	traversal.advance(self,dt,speed)
 	occupancy.separate_spider(self,dt)
@@ -356,6 +386,8 @@ func gait(dt: float):
 	var busy := false
 	var scale_speed := clampf(motion.length()/pace,0,1)
 	duration = step_time*lerpf(1.45,1,scale_speed)
+	if reaction.panic:
+		duration /= fire.panic_speed
 	if legs.size()==3:
 		duration *= 0.79
 	var candidate: Leg
