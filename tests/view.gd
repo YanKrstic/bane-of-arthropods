@@ -15,7 +15,7 @@ func run():
 	pool.retreat_chance = 0
 	var c = pool.create(Vector3(1.7,0,3.9),Vector3.RIGHT,9)
 	var cut = c.cells[4]
-	cut.strike(cut.uid,12,Vector3.LEFT*12,cut.position)
+	cut.strike(cut.uid,15,Vector3.LEFT*15,cut.position)
 	for i in 36:
 		await physics_frame
 	var spawn = current_scene.get_node("Spawner")
@@ -39,6 +39,12 @@ func run():
 		current_scene.get_node("HUD").debug = mode
 		await process_frame
 		await RenderingServer.frame_post_draw
+		var traces = current_scene.get_node("Blood").traces
+		assert(traces.multimesh.visible_instance_count>0)
+		for i in traces.marks.size():
+			var mark = traces.marks[i]
+			var world: Transform3D = mark.part.global_transform*mark.local
+			assert(traces.multimesh.get_instance_transform(i).origin.distance_to(world.origin)<0.004)
 		var stains = current_scene.get_node("Blood").stains
 		assert(stains.marks.size()>=30)
 		assert(stains.multimesh.get_instance_transform(0).origin.distance_to(stains.marks[0].point)<0.012)

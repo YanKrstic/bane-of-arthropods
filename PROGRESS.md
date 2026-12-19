@@ -180,3 +180,20 @@ Implementation complete. Check real-time telegraph readability, live sword break
 - Final Linux Godot 4.6.1 checks passed. The expanded stain test cycled 768 droplets through 512 slots, checked floor, ramp and wall placement, persistence at 24 s, fading at 36 s, expiry at 39 s, lethal spray and restart. Inspected normal and F3 Vulkan captures. Rendered stain readback was within 12 mm of the terrain hit.
 - The two seeded crowd checks sampled every fourth physics tick. Peak headless intervals were 10.74 ms for 12 spiders and 14.12 ms for 48 cells plus a spider. All four heads launched in the latter. The mixed debris and droplet check peaked at 4.53 ms after setup with a 72-body debris budget and 256 initial droplets.
 - Manual follow-up remains for bite readability across sizes, stain visibility in sustained combat and graphical performance around busy wall rims. Occupancy uses approximate body volumes and local steering. Crowds can hesitate and legs, recoil or tight surface changes may briefly overlap.
+
+## Faster centipedes and directional blood
+- Raised base speed to 4.225 m/s, lunge to 12.5 m/s and break threshold to 12.24 m/s. Increased foot lead while retaining distance phases. Added a planted closing bite sharing the lunge cooldown and regeneration gate.
+
+- Bite hit, dodge, blocked snap and delayed replacement attack passed, as did the five gait routes and independent lunges. At 12.95 m/s a sweep broke a cell, spent 53% energy and pushed its newly promoted neighbor at 8.88 m/s. First crowd check exceeded tolerance at 0.131 m. Capping the last lunge tick at the reserved distance brought it to 0.091 m. Added a clearance check before committing lateral yields.
+
+- Both occupancy checks passed after validating the shifted trail. Mixed run saw zero sampled overlap, 12.5 m/s peak head speed and 0.0655 m worst spacing deviation. The sweep now passes the realized point velocity separately from effective damage to drive a bounded spray cone. Terrain marks use droplet size and tangential velocity at the actual ray hit.
+
+- Blood, stains, spider bites, sweep and cursor-driven tail checks passed. Added pooled mesh-local traces using each primitive's actual triangles. Surfaces retain marks through reparenting. Successful cuts can leave a short blade trace and one delayed drip per fresh wound.
+
+- Local trace checks passed through detach and reparent. The new glancing ground test initially sampled its post-restart scene before the first physics step. Added the usual settling frames and extended the bite check to point-blank closure with folded hooks.
+
+### Verification and follow-up
+- Linux Godot 4.6.1 passed import, 120 headless startup frames and all 36 suites. The planted bite dealt 7 once at 0.40 and 1.08 m, missed behind a wall and after a dodge, and worked after regrowth. Committed lunges retained 14 damage. Cell hits at 12 m/s yielded and 12.3 m/s broke the cell. A cursor-driven tail thrust broke it at 15.19 m/s with 53% loss.
+- Tests verified oblique spray alignment, real droplet landing and streak direction, persistent local marks on severed legs and cells, blade feedback, drips, bounded recycling and restart. Inspected both Vulkan captures and checked rendered mark positions against the moving mesh transforms.
+- The final seeded 48-cell mixed run saw four attacking heads, zero sampled overlap and a 13.06 ms peak interval after warmup. The full debris and droplet fixture peaked at 4.27 ms after setup. These are headless samples and exclude creation and rendering costs.
+- Playtest the faster approach, 0.14 s bite tell, severing effort and splatter readability in prolonged crowds. Local avoidance can still pause at tight corners. Attached flecks approximate one face and may cross edges. Nearby splash is sampled at the cut. The 192-slot local pool retires the oldest marks first.

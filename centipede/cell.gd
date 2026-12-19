@@ -86,13 +86,17 @@ func show_growth():
 		for rod in pair:
 			rod.visible = growth>0.38
 
-func pose_claws(open: float):
+func pose_claws(open: float, bite := false):
 	var reach := maxf(0.01,smoothstep(0.38,1.0,growth))
 	for i in 2:
 		var side := 2*i-1
 		var root := Vector3(side*0.23,0,-0.16)
-		var elbow := root.lerp(Vector3(side*(0.42+0.10*open),-0.05,-0.54),reach)
-		var end := root.lerp(Vector3(side*(0.12+0.19*open),0.02,-0.89),reach)
+		# Fold the hooks back while opening, then sweep the tips inward
+		# before unfolding. The cell stays on its planted path sample.
+		var curl := open if bite else 0.0
+		var elbow := root.lerp(Vector3(side*(0.42+0.10*open+0.10*curl),-0.05,-0.54+0.24*curl),reach)
+		var tip_x := side*(0.12+0.19*open+0.16*curl*curl)
+		var end := root.lerp(Vector3(tip_x,0.02,-0.89+0.39*(2-curl)*curl),reach)
 		Forms.link(claws[i][0],root,elbow)
 		Forms.link(claws[i][1],elbow,end)
 
@@ -124,7 +128,7 @@ func sync():
 	parts[uid] = {"id":uid,"a":position-axis,"b":position+axis,"radius":radius,"mass":mass,
 		"region":("Head " if head else "Cell ")+str(uid)}
 
-func strike(id: int, strength: float, impulse: Vector3, contact := Vector3.INF) -> String:
+func strike(id: int, strength: float, impulse: Vector3, contact := Vector3.INF, blade_velocity := Vector3.ZERO) -> String:
 	if not parts.has(id):
 		return "Miss"
 	if not contact.is_finite():
@@ -133,6 +137,8 @@ func strike(id: int, strength: float, impulse: Vector3, contact := Vector3.INF) 
 	impulse = impulse.normalized()*strength
 	chain.impact(self,impulse,contact)
 	if strength>=chain.config.break_speed:
-		chain.destroy_cell(self,impulse,contact)
+		chain.destroy_cell(self,impulse,contact,blade_velocity)
 		return "Break"
+	if strength>chain.config.break_speed*0.7:
+		get_tree().call_group("blood","fleck",shell,contact,0.063)
 	return "Body"

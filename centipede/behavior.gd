@@ -14,7 +14,7 @@ func begin(mode: String, seconds: float):
 	timer = seconds
 
 func choose(config, injured := false):
-	if state in ["Windup","Lunge","Recover"]:
+	if state in ["Windup","Lunge","Recover","Bite wind-up","Bite","Bite recovery"]:
 		return
 	side = 1 if randf()>0.5 else -1
 	if injured and randf()<config.retreat_chance:
@@ -39,15 +39,36 @@ func tick(c, space, dt: float):
 		c.advance(space,steer,c.pace*0.36*dt,dt)
 		pose(c,space,dt,0)
 		return
+	var active_dt := minf(dt,timer)
 	timer = maxf(0,timer-dt)
 	cooldown = maxf(0,cooldown-dt)
 	c.motion = Vector3.ZERO
+	# A planted snap shares the lunge's lock, support and swept tip tests.
+	if state=="Bite wind-up":
+		pose(c,space,dt,1)
+		if timer<=0:
+			begin("Bite",0.09)
+		return
+	if state=="Bite":
+		var before := tips(head)
+		pose(c,space,dt,0)
+		if not landed and direction.dot(aim)>0.72 and distance<=cfg.bite_range:
+			test_claws(c,space,before,tips(head),cfg.bite_damage)
+		if timer<=0:
+			begin("Bite recovery",cfg.bite_recovery)
+			cooldown = cfg.bite_cooldown
+		return
+	if state=="Bite recovery":
+		pose(c,space,dt,0)
+		if timer<=0:
+			begin("Pursue",0)
+		return
 	if state=="Lunge":
 		var before := tips(head)
-		c.advance(space,direction,cfg.attack_speed*dt,dt,true)
+		c.advance(space,direction,cfg.attack_speed*active_dt,dt,true)
 		pose(c,space,dt,0)
 		if not landed and not c.blocked:
-			test_claws(c,space,before,tips(head))
+			test_claws(c,space,before,tips(head),cfg.damage)
 		if timer<=0 or c.blocked:
 			c.occupancy.release(c)
 			begin("Recover",0.32)
@@ -83,10 +104,14 @@ func tick(c, space, dt: float):
 		begin("Orbit",1.35)
 	if state=="Orbit" and timer<=0:
 		begin("Pursue",0)
-	if state=="Pursue" and cooldown<=0 and distance<=cfg.attack_reach and distance>0.68 \
+	if state=="Pursue" and cooldown<=0 and distance<=cfg.attack_reach and distance>0.36 \
 			and absf(delta.y+cfg.clearance)<0.5 and head.sample.mode=="Floor" \
 			and head.sample.f.dot(aim)>0.76 and not Surface.ray(space,head.position,c.player.position+Vector3.UP*0.9):
-		begin("Windup",cfg.windup)
+		if distance<=cfg.bite_range:
+			landed = false
+			begin("Bite wind-up",cfg.bite_windup)
+		else:
+			begin("Windup",cfg.windup)
 		direction = aim
 		pose(c,space,dt,0.1)
 		return
@@ -95,24 +120,30 @@ func tick(c, space, dt: float):
 		desired = aim.cross(Vector3.UP)*side+aim*clampf((distance-3.3)*0.82,-1.5,1.5)
 	elif state=="Withdraw":
 		desired = -aim+aim.cross(Vector3.UP)*side*0.6
-	elif distance<1.6 and head.sample.f.dot(aim)<0.5:
+	elif distance<1.6 and (distance<=0.36 or head.sample.f.dot(aim)<0.5):
 		# Make room for another approach instead of orbiting at minimum radius.
 		begin("Withdraw",0.74)
 	if maxf(absf(head.position.x),absf(head.position.z))>13.2:
 		desired = -head.position
+	elif state=="Pursue" and cooldown>0 and distance<=cfg.bite_range:
+		pose(c,space,dt,0)
+		return
 	c.advance(space,desired,c.pace*dt,dt)
 	pose(c,space,dt,0)
 
 func pose(c,space,dt: float,target: float):
-	opening = move_toward(opening,target,dt*(9 if target==0 else 1.2/c.config.windup))
+	var bite := state in ["Bite wind-up","Bite"]
+	var windup: float = c.config.bite_windup if bite else c.config.windup
+	var closing_rate := 12.0 if bite else 9.0
+	opening = move_toward(opening,target,dt*(closing_rate if target==0 else 1.2/windup))
 	for i in c.cells.size():
 		var cell = c.cells[i]
-		var height := opening*maxf(0,0.44-i*0.17)
+		var height := opening*maxf(0,0.44-i*0.17)*(0.29 if bite else 1.0)
 		cell.lift = move_toward(cell.lift,height,dt*3.8)
 	var head = c.cells[0]
-	head.aim = direction if state=="Windup" else Vector3.ZERO
+	head.aim = direction if bite or state=="Windup" else Vector3.ZERO
 	c.animate(space,dt)
-	head.pose_claws(opening)
+	head.pose_claws(opening,bite)
 
 func tips(head) -> Array:
 	var result := []
@@ -122,7 +153,7 @@ func tips(head) -> Array:
 		result.append(pair[1].to_global(Vector3.UP*0.5))
 	return result
 
-func test_claws(c, space, before: Array, after: Array):
+func test_claws(c, space, before: Array, after: Array, damage: int):
 	var p: Vector3 = c.player.position
 	for i in 2:
 		var near := Geometry3D.get_closest_points_between_segments(before[i],after[i],p+Vector3.UP*0.32,p+Vector3.UP*1.53)
@@ -134,5 +165,5 @@ func test_claws(c, space, before: Array, after: Array):
 			continue
 		landed = true
 		var point: Vector3 = near[1]+(near[0]-near[1]).normalized()*0.32
-		c.player.bite(c.config.damage,point,after[i]-before[i])
+		c.player.bite(damage,point,after[i]-before[i])
 		return

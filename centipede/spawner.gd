@@ -10,26 +10,32 @@ const Chain = preload("res://centipede/chain.gd")
 @export_range(0.67,0.98) var spacing := 0.78
 @export_range(0.30,0.42) var radius := 0.36
 @export_range(0.76,0.94) var clearance := 0.82
-@export_range(8.5,14.0) var break_speed := 10.2
+@export_range(8.5,14.0) var break_speed := 12.24
 @export_range(0.2,4.0,0.05) var regeneration_time := 1.5
 @export_group("Impact response")
 @export_range(0.6,2.0) var cell_mass := 1.0
 @export_range(80,400) var spring_stiffness := 210.0
 @export_range(12,40) var spring_damping := 22.0
 @export_group("Movement")
-@export_range(1,6) var speed := 3.25
+@export_range(1,6) var speed := 4.225
 @export_range(0,0.3) var speed_variation := 0.13
 @export_range(18,42) var bend_degrees := 31.0
 @export_range(0,0.55) var undulation := 0.24
 @export_range(0.5,1.6) var gait_cycles_per_meter := 0.92
 @export_group("Ambush")
 @export_range(2,6) var attack_reach := 3.65
-@export_range(6,16) var attack_speed := 10.0
+@export_range(6,16) var attack_speed := 12.5
 @export_range(0.15,0.55) var windup := 0.29
 @export_range(0.4,2.5) var cooldown := 1.05
 @export_range(1,30) var damage := 14
 @export_range(0,1) var circle_chance := 0.42
 @export_range(0,1) var retreat_chance := 0.48
+@export_group("Close bite")
+@export_range(1,20) var bite_damage := 7
+@export_range(0.75,1.25) var bite_range := 1.19
+@export_range(0.09,0.3) var bite_windup := 0.14
+@export_range(0.12,0.4) var bite_recovery := 0.23
+@export_range(0.35,1.4) var bite_cooldown := 0.62
 @onready var player = $"../Player"
 var requested := 0
 var serial := 0

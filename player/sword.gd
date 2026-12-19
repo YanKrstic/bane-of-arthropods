@@ -315,6 +315,9 @@ func _physics_process(dt: float):
 	var end := start + axis * blade_length
 	Forms.link(guard, start-crossbar, start+crossbar)
 	Forms.link(blade, start, end)
+	for event in sweep.events:
+		if event.result in ["Sever","Kill","Split","Break"]:
+			get_tree().call_group("blood","blade_mark",blade,event.along)
 	if previous:
 		vertical_speed = (end.y - previous[3].y)/dt
 	previous = [to_global(start),to_global(end),start,end,global_position.y,global_transform]

@@ -2,7 +2,7 @@ extends SceneTree
 
 class Rack extends Node3D:
 	var parts := {}
-	func strike(id,force,_v,_point):
+	func strike(id,force,_v,_point,_blade_velocity):
 		if force>8:
 			parts.erase(id)
 			return "Sever"

@@ -26,7 +26,8 @@ func run():
 	assert(events.size()==1 and events[0].result=="Break" and events[0].loss>0.4)
 	assert(c.cells.size()==7 and tail.parts.is_empty())
 	var blood = current_scene.get_node("Blood")
-	assert(blood.drops.size()==15)
+	assert(blood.drops.size()==roundi(14+0.42*events[0].strength))
+	assert(blood.traces.marks.any(func(m): return m.part==sword.blade))
 	for drop in blood.drops:
 		assert(drop.p.distance_to(sword.sweep.contact_point)<0.7)
 	grip(false)

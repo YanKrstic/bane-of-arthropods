@@ -2,7 +2,7 @@ extends "res://tests/controls.gd"
 
 class Target extends Node3D:
 	var parts := {}
-	func strike(id,force,_velocity,_point):
+	func strike(id,force,_velocity,_point,_blade_velocity):
 		if force>8:
 			parts.erase(id)
 			return "Sever"

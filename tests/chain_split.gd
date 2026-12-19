@@ -19,7 +19,9 @@ func run():
 	var rear = original[5]
 	var pose: Transform3D = rear.global_transform
 	var foot: Vector3 = rear.legs[1].foot
-	assert(target.strike(target.uid,12,Vector3.LEFT*12)=="Break")
+	assert(is_equal_approx(pool.break_speed,12.24))
+	assert(target.strike(target.uid,12,Vector3.LEFT*12)=="Body")
+	assert(target.strike(target.uid,12.3,Vector3.LEFT*12.3)=="Break")
 	assert(not target.parts and not target.is_in_group("damageable"))
 	assert(rear.global_transform.is_equal_approx(pose) and rear.legs[1].foot==foot)
 	assert(rear.head and rear.get_parent()!=flat and rear.get_parent().cells.size()==5)
@@ -57,7 +59,7 @@ func run():
 	var a: Vector3 = victim.position+Vector3.BACK*0.75+Vector3.RIGHT*0.35
 	var b := a+Vector3.FORWARD*0.1
 	var offset := Vector3(-1.46,0,-0.98)
-	sweep.scan(space,targets,a,a,b,a+offset,b+offset,offset.length()/13.8,2,true)
+	sweep.scan(space,targets,a,a,b,a+offset,b+offset,offset.length()/15.6,2,true)
 	print("transfer ",sweep.events)
 	assert(sweep.events.size()==2 and sweep.events[0].result=="Break" and sweep.events[1].result=="Body")
 	assert(successor.head and successor.recoil.length()>0)

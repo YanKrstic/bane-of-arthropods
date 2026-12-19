@@ -147,7 +147,7 @@ func slide_spider(s,dt: float):
 
 # Test the entire proposed path step. Stop the train together if one
 # follower would enter another shell. An already touching link may exit.
-func chain_blocked(c) -> Dictionary:
+func chain_blocked(c, yielding := false) -> Dictionary:
 	for own in bodies[c]:
 		var cell = own.part
 		var next: Vector3 = cell.sample.p+cell.sample.n*cell.lift+cell.recoil
@@ -159,6 +159,12 @@ func chain_blocked(c) -> Dictionary:
 				other = v.part.sample.p+v.part.sample.n*v.part.lift+v.part.recoil
 			var gap: float = own.radius+v.radius+margin
 			var dist := next.distance_squared_to(other)
+			if yielding:
+				# Allow lateral motion inside the soft margin and out of
+				# existing contact, even when another link must wait.
+				if dist<pow(gap-margin,2) and dist+0.00001<cell.position.distance_squared_to(v.part.global_position):
+					return {"index":own.index,"normal":next-other}
+				continue
 			if dist<gap*gap and (dist+0.00001<cell.position.distance_squared_to(v.part.global_position) or (dist<(gap-margin)*(gap-margin) and cell.position.is_equal_approx(next))):
 				return {"index":own.index,"normal":next-other}
 			if v.actor!=c and v.reserved.is_finite() and next.distance_squared_to(v.reserved)<gap*gap \

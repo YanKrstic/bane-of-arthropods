@@ -110,14 +110,17 @@ func first_hit(space, targets: Array, shoulder: Vector3, start: Array, end: Arra
 			# near end of the blade first, independent of dictionary order.
 			if t == time and along >= earliest.along:
 				continue
-			var impact := effective_velocity(base_v.lerp(tip_v,along).limit_length(drive_limit*retained),axis,along,part,pair[1])
+			# Keep the full contact velocity for spray. Cutting and piercing
+			# still use their own effective components and momentum budget.
+			var velocity := base_v.lerp(tip_v,along).limit_length(drive_limit*retained)
+			var impact := effective_velocity(velocity,axis,along,part,pair[1])
 			if impact.length() < (threshold if part.id < 0 else push_threshold):
 				continue
 			if blocked(space,shoulder,hilt) or blocked(space,hilt,pair[0]) or blocked(space,pair[0],pair[1]):
 				continue
 			time = t
 			earliest = {"t":t, "key":key, "enemy":enemy, "part":part, "pair":pair,
-				"along":along, "impact":impact, "piercing":piercing}
+				"along":along, "velocity":velocity, "impact":impact, "piercing":piercing}
 	return earliest
 
 func resolve(hit: Dictionary):
@@ -133,7 +136,7 @@ func resolve(hit: Dictionary):
 	if contact_normal.is_zero_approx():
 		contact_normal = -impact.normalized()
 	contact_point = hit.pair[1]+contact_normal*part.radius
-	var outcome = hit.enemy.strike(part.id,last_strength,impact,contact_point)
+	var outcome = hit.enemy.strike(part.id,last_strength,impact,contact_point,hit.velocity)
 	last_result = outcome if outcome is String else "Hit"
 	var loss := 0.0
 	var mass: float = part.get("mass",1.0)
@@ -157,7 +160,7 @@ func resolve(hit: Dictionary):
 	resisted = resisted or loss > 0
 	retained *= sqrt(1.0-loss)
 	exit_speed *= sqrt(1.0-loss)
-	events.append({"at":hit_at, "kind":last_type, "result":last_result, "loss":loss, "strength":last_strength})
+	events.append({"at":hit_at, "kind":last_type, "result":last_result, "loss":loss, "strength":last_strength, "along":hit.along})
 
 # Time keeps advancing at full speed for the player. Pose progress slows
 # immediately after each hit. Re-query the remaining interval from there.

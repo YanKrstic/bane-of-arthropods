@@ -29,18 +29,23 @@ func setup(limit: int):
 	multimesh.instance_count = limit
 	multimesh.visible_instance_count = 0
 
-func place(space, hit: Dictionary, tint: Color, radius: float, lifetime: float, rng: RandomNumberGenerator):
+func place(space, hit: Dictionary, tint: Color, radius: float, lifetime: float, rng: RandomNumberGenerator, velocity: Vector3):
 	var n: Vector3 = hit.normal
 	var p: Vector3 = hit.position
-	var x := (Vector3.RIGHT if absf(n.x)<0.9 else Vector3.BACK).slide(n).normalized()
-	x = x.rotated(n,rng.randf()*TAU)
+	var x := velocity.slide(n)
+	var streak := smoothstep(0.15,4.6,x.length())
+	if x.length_squared()<0.0001:
+		x = (Vector3.RIGHT if absf(n.x)<0.9 else Vector3.BACK).slide(n).rotated(n,rng.randf()*TAU)
+	x = x.normalized().rotated(n,rng.randf_range(-0.1,0.1))
 	var axes := Basis(x,n,x.cross(n))
-	var size := radius*rng.randf_range(0.52,1.3)
+	var size := radius*rng.randf_range(0.67,1.16)
+	var length := 1+streak*0.95
+	var width := rng.randf_range(0.69,0.94)-streak*0.24
 	# Shrink the print at an edge instead of projecting across thin air.
 	for attempt in 3:
 		var clear := true
 		for i in 8:
-			var edge := p+x.rotated(n,TAU*i/8)*size
+			var edge := p+axes*Vector3(cos(TAU*i/8)*length,0,sin(TAU*i/8)*width)*size
 			var support: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(edge+n*0.035,edge-n*0.035,1))
 			if not support or support.normal.dot(n)<0.99 or absf((support.position-p).dot(n))>0.006:
 				clear = false
@@ -49,8 +54,8 @@ func place(space, hit: Dictionary, tint: Color, radius: float, lifetime: float, 
 			break
 		size *= 0.5
 	var offset := n*rng.randf_range(0.008,0.011)
-	var pose := Transform3D(axes.scaled_local(Vector3(size,1,size*rng.randf_range(0.59,1))),p+offset)
-	tint.a = rng.randf_range(0.57,0.9)
+	var pose := Transform3D(axes.scaled_local(Vector3(size*length,1,size*width)),p+offset)
+	tint.a = rng.randf_range(0.68,0.96)
 	var mark := {"end":clock+lifetime,"fade":lifetime*0.2,"tint":tint,"point":p,"pose":pose,"opacity":tint.a}
 	if marks.size()<multimesh.instance_count:
 		marks.append(mark)

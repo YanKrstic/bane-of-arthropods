@@ -30,7 +30,7 @@ func run():
 	stains.age(3)
 	assert(stains.marks[0]==null)
 	player.bite(6,Vector3(0.3,1,0),Vector3.LEFT)
-	assert(blood.drops.size()==15 and blood.drops[0].color.r>blood.drops[0].color.g)
+	assert(blood.drops.size()==17 and blood.drops[0].color.r>blood.drops[0].color.g)
 	await settle(105)
 	assert(stains.marks.back().tint.r>stains.marks.back().tint.g)
 	# The stain ring recycles only the oldest entries when full.
@@ -40,7 +40,7 @@ func run():
 		await settle(1)
 	assert(stains.marks.size()==blood.stain_limit and stains.marks.all(func(m): return m.tint.g>m.tint.r))
 	player.bite(100)
-	assert(paused and blood.drops.size()==15)
+	assert(paused and blood.drops.size()==24)
 	await settle(5)
 	assert(blood.multimesh.visible_instance_count>0)
 	key(KEY_R,true)

@@ -38,7 +38,7 @@ func run():
 			closed = closed or (active and s.mouth.opening<0.05)
 			if player.health<100 and not received:
 				var red: Array = blood.drops.filter(func(d): return d.color.r>d.color.g)
-				assert(red.size()==15)
+				assert(red.size()==(19 if mode=="heavy" else 17))
 				received = true
 			if active and s.attack.state=="Pursuit":
 				break

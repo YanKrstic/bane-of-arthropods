@@ -157,13 +157,15 @@ func update_bridge():
 	bridge_height = clampf(0.995-resting_height(),0.055*k,0.48*k)
 	Forms.link(waist,Vector3(0,bridge_height,Damage.BRIDGE_START*k),Vector3(0,bridge_height,Damage.BRIDGE_END*k))
 
-func strike(id: int, force: float, v: Vector3, contact := Vector3.INF):
+func strike(id: int, force: float, v: Vector3, contact := Vector3.INF, blade_velocity := Vector3.ZERO):
 	if is_queued_for_deletion():
 		return "Miss"
+	var spray := (v if blade_velocity.is_zero_approx() else blade_velocity).normalized()*force
 	if id == Damage.WAIST:
 		if force > body_sever_speed:
 			var at: Vector3 = contact if contact.is_finite() else waist.global_position
-			get_tree().call_group("blood","burst",at,v,true)
+			get_tree().call_group("blood","wound",thorax,at,spray,true)
+			get_tree().call_group("blood","fleck",abdomen,at+up*0.2,0.10,true)
 			Damage.Debris.retire(self, v, true, at)
 			return "Split"
 	if id in [Damage.FRONT, Damage.REAR, Damage.WAIST]:
@@ -171,17 +173,26 @@ func strike(id: int, force: float, v: Vector3, contact := Vector3.INF):
 		# together while the planted legs flex to take the load.
 		recoil = v.limit_length(12) * (0.013/effective_mass)
 		compression = minf(force*0.009/effective_mass,0.14)
+		if force>=sever_speed:
+			var shell := abdomen if id==Damage.REAR else thorax
+			get_tree().call_group("blood","fleck",shell,contact if contact.is_finite() else shell.global_position,0.058)
 		behavior.hurt(self,force,false)
 		return "Glance" if id == Damage.WAIST else "Body"
 	for leg in legs:
 		if leg.index != id:
 			continue
+		var at: Vector3 = contact if contact.is_finite() else leg.knee
+		var upper := Geometry3D.get_closest_point_to_segment(at,leg.hip,leg.knee)
+		var lower := Geometry3D.get_closest_point_to_segment(at,leg.knee,leg.foot)
+		var rod = leg.upper if at.distance_squared_to(upper)<=at.distance_squared_to(lower) else leg.lower
 		if force <= sever_speed:
+			if force>sever_speed*0.72:
+				get_tree().call_group("blood","fleck",rod,at,0.061)
 			leg.deflect(v, force / sever_speed, deflection_distance*size_factor, recovery_time, contact)
 			return "Push"
 		# The final leg and its intact corpse are a single blade contact.
-		var at: Vector3 = contact if contact.is_finite() else leg.knee
-		get_tree().call_group("blood","burst",at,v,false)
+		get_tree().call_group("blood","wound",rod,at,spray,false)
+		get_tree().call_group("blood","fleck",thorax,leg.hip+up*0.2,0.063)
 		Damage.detach(self, leg, v, at)
 		if legs.is_empty():
 			Damage.Debris.retire(self, v, false, at)

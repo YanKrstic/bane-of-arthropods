@@ -9,8 +9,13 @@ const GRAVITY := Vector3.DOWN*9.8
 @export var player_color := Color("ff3439")
 @export_group("Bloodstains")
 @export_range(1,90) var stain_lifetime := 38.0
-@export_range(0.04,0.35) var stain_size := 0.145
+@export_range(0.04,0.35) var stain_size := 0.16
 @export_range(16,2048) var stain_limit := 512
+@export_group("Surface traces")
+@export_range(0,512) var trace_limit := 192
+@export_range(0,1) var drip_chance := 0.35
+@export var blade_traces := true
+var traces := preload("res://combat/traces.gd").new()
 var stains := preload("res://combat/stains.gd").new()
 var drops := []
 var rng := RandomNumberGenerator.new()
@@ -21,6 +26,9 @@ func _ready():
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(stains)
 	stains.setup(stain_limit)
+	process_physics_priority = 10
+	add_child(traces)
+	traces.setup(maxi(1,trace_limit))
 	top_level = true
 	global_transform = Transform3D.IDENTITY
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -39,19 +47,68 @@ func _ready():
 	multimesh.visible_instance_count = 0
 
 func burst(point: Vector3, impact: Vector3, major: bool, tint := color):
-	var amount := roundi(intensity*(24 if major else 15))
-	var speed := clampf(impact.length()*0.18,1.85,3.6)
+	var strength := clampf(impact.length(),0,24)
+	var amount := roundi(intensity*(14+0.42*strength+(10 if major else 0)))
+	var axis := impact.normalized() if strength>0 else Vector3.UP
+	var speed := 1.55+strength*0.17+(0.48 if major else 0.0)
+	var spread := 0.23+strength*0.014+(0.08 if major else 0.0)
+	var tangent := axis.cross(Vector3.UP if absf(axis.y)<0.95 else Vector3.RIGHT).normalized()
+	var v := Vector3.ZERO
 	for i in amount:
 		if drops.size()>=LIMIT:
 			drops.pop_front()
-		var jitter := Vector3(rng.randf_range(-1,1),rng.randf_range(-1,1),rng.randf_range(-1,1))
-		var v := impact.normalized()*speed*rng.randf_range(0.4,1.0)+jitter*1.35+Vector3.UP*0.82
+		# Satellites travel with their parent, then land on their own rays.
+		var satellite := i%4==3
+		if satellite:
+			v = v.rotated(axis,rng.randf_range(-0.24,0.24))*rng.randf_range(0.83,1.1)
+		else:
+			var lateral := tangent.rotated(axis,rng.randf()*TAU)*spread*sqrt(rng.randf())
+			v = (axis+lateral)*speed*rng.randf_range(0.52,1.18)+Vector3.UP*rng.randf_range(0.04,0.78)
 		var shade := Color.from_hsv(tint.h,clampf(tint.s+rng.randf_range(-0.1,0.1),0,1),
 			clampf(tint.v*rng.randf_range(0.84,1.12),0,1))
-		drops.append({"p":point,"v":v,"size":rng.randf_range(0.068,0.14),
-			"life":rng.randf_range(1.25,1.65),"color":shade})
+		drops.append({"p":point,"v":v,"size":rng.randf_range(0.045,0.067) if satellite else rng.randf_range(0.086,0.15),
+			"life":rng.randf_range(1.45,1.85),"color":shade})
+
+func fleck(part: MeshInstance3D, point: Vector3, radius: float, fresh := false):
+	if intensity>0 and trace_limit>0:
+		traces.attach(part,point,color,radius,rng,fresh and rng.randf()<drip_chance)
+
+func blade_mark(blade: MeshInstance3D, along: float):
+	if blade_traces and trace_limit>0 and intensity>0:
+		var point := blade.to_global(Vector3(0.014,clampf(along-0.5,-0.42,0.42),-0.07))
+		traces.attach(blade,point,color,0.097,rng,false,true)
+
+func wound(part: MeshInstance3D, point: Vector3, impact: Vector3, major: bool):
+	burst(point,impact,major)
+	if intensity<=0 or trace_limit<=0:
+		return
+	fleck(part,point,0.087,true)
+	var axis := impact.normalized()
+	fleck(part,point+axis*0.12+Vector3.UP*0.084,0.047)
+	# A few nearby faces in the spray cone can catch flecks. This only
+	# samples live body proxies at severance, never per airborne droplet.
+	var space := get_world_3d().direct_space_state
+	var left := 3 if major else 2
+	for volume in $"../Occupancy".volumes:
+		var other = volume.part
+		var center: Vector3 = other.global_position
+		var delta := center-point
+		if other==part or delta.length_squared()>2.25 or delta.dot(axis)<delta.length()*0.27:
+			continue
+		var shell = other.shell if other.is_in_group("cells") else other
+		if shell==part or space.intersect_ray(PhysicsRayQueryParameters3D.create(point,center,1)):
+			continue
+		fleck(shell,point+Vector3.UP*0.26,rng.randf_range(0.045,0.083))
+		left -= 1
+		if left==0:
+			break
+
+func drip(point: Vector3):
+	if intensity>0 and drops.size()<LIMIT:
+		drops.append({"p":point,"v":Vector3.DOWN*0.42,"size":0.058,"life":1.32,"color":color})
 
 func _physics_process(dt):
+	traces.follow(0.0 if get_tree().paused else dt,self)
 	if not get_tree().paused:
 		stains.age(dt)
 	if drops.is_empty():
@@ -66,7 +123,8 @@ func _physics_process(dt):
 		var next: Vector3 = drop.p+(drop.v+GRAVITY*(dt*0.5))*dt
 		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(drop.p,next,1))
 		if hit:
-			stains.place(space,hit,drop.color,stain_size,stain_lifetime,rng)
+			var scale_factor := clampf(drop.size/0.114,0.32,1.24)
+			stains.place(space,hit,drop.color,stain_size*scale_factor,stain_lifetime,rng,drop.v)
 			drops.remove_at(i)
 			continue
 		drop.p = next

@@ -106,16 +106,20 @@ func animate(space,dt: float):
 
 # Transfer the original nodes, including all their solver state. Sword
 # contacts stay keyed by cell instance, even during the remainder of this tick.
-func destroy_cell(cell, impulse: Vector3, contact: Vector3):
+func destroy_cell(cell, impulse: Vector3, contact: Vector3, blade_velocity: Vector3):
 	var index := cells.find(cell)
 	if index<0:
 		return
 	var reserved: Vector3 = occupancy.bodies[self][0].reserved
-	occupancy.forget(self)
 	var rear := cells.slice(index+1)
 	cells.resize(index)
 	# Use the sweep's contact once, before either fragment is transferred.
-	get_tree().call_group("blood","burst",contact,impulse,cells.size()>=3 and rear.size()>=3)
+	var spray := blade_velocity.normalized()*impulse.length() if blade_velocity!=Vector3.ZERO else impulse
+	get_tree().call_group("blood","wound",cell.shell,contact,spray,cells.size()>=3 and rear.size()>=3)
+	for neighbor in [cells.back() if cells else null,rear.front() if rear else null]:
+		if neighbor:
+			get_tree().call_group("blood","fleck",neighbor.crest,contact+neighbor.basis.y*0.48,0.082)
+	occupancy.forget(self)
 	discard(cell,impulse,contact)
 	if rear.size()>=3:
 		var child = config.new_chain()
@@ -202,6 +206,14 @@ func yield_space(space, obstruction: Dictionary, dt: float):
 			var moved: Dictionary = trail[entry[0]].duplicate()
 			moved.p += shift.slide(moved.n)*(1-smoothstep(0,distance,entry[1]))
 			changes[entry[0]] = moved
+	# A sideways yield can free the head but push a follower into another
+	# chain. Validate the resampled chord positions before committing it.
+	var original := trail.duplicate()
 	for j in changes:
 		trail[j] = changes[j]
-	Trail.follow(cells,trail,config.spacing)
+	Trail.follow(cells,trail,config.spacing,false)
+	if occupancy.chain_blocked(self,true):
+		trail = original
+		Trail.follow(cells,trail,config.spacing)
+	else:
+		Trail.trim_tail(cells,trail)

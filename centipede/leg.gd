@@ -42,7 +42,9 @@ func solve(cell, space, travel: float, cycles: float, initial := false, dt := 0.
 	var reach := hip.distance_to(foot)
 	if initial or phase<old or reach>1.47:
 		origin = foot
-		var lead := 0.0 if initial else minf(0.46,0.39/cycles)
+		# Lead the hip through swing and part of stance. Keep the planted
+		# target fixed until the next distance-driven lift.
+		var lead := 0.0 if initial else minf(0.54,0.49/cycles)
 		var start: Vector3 = cell.sample.p+out*1.02-cell.basis.z*lead
 		var hit: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(hip,start,1))
 		if not hit:

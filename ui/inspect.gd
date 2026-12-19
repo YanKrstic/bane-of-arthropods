@@ -162,4 +162,4 @@ func draw_chain(chain,px: float):
 			hud.draw_circle(screen(leg.foot),3,GREEN if leg.planted and leg.phase>=leg.SWING else GOLD)
 			hud.draw_circle(screen(leg.knee),2,PINK)
 	for tip in chain.brain.tips(head):
-		hud.draw_circle(screen(tip),5,Color.RED if chain.brain.state=="Lunge" else GOLD)
+		hud.draw_circle(screen(tip),5,Color.RED if chain.brain.state in ["Lunge","Bite"] else GOLD)
