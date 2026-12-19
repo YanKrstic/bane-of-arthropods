@@ -7,6 +7,7 @@
 [ext_resource type="Script" uid="uid://cfcimjp12wkdu" path="res://spider/spawner.gd" id="5"]
 [ext_resource type="Script" uid="uid://dbnrdop6t8o6b" path="res://ui/hud.gd" id="6"]
 [ext_resource type="Script" uid="uid://d1c6begwtnxp2" path="res://centipede/spawner.gd" id="7"]
+[ext_resource type="Script" uid="uid://dcvbgcl0d2j6b" path="res://combat/blood.gd" id="8"]
 
 [node name="Arena" type="Node3D" unique_id=2112632667]
 script = ExtResource("1")
@@ -25,6 +26,9 @@ script = ExtResource("5")
 
 [node name="Centipedes" type="Node" parent="."]
 script = ExtResource("7")
+
+[node name="Blood" type="MultiMeshInstance3D" parent="."]
+script = ExtResource("8")
 
 [node name="HUD" type="Control" parent="." unique_id=1486586519]
 layout_mode = 3

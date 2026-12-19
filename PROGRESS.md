@@ -150,3 +150,18 @@ Shortening the spider waist initially screened a lateral cut on small targets an
 - Four 12-cell chains and one spider ran for 660 fixed ticks. All four heads lunged, with zero recorded head overlaps below 0.6 m against their own nonadjacent cells. Peak measured interval after warmup was 6.62 ms on this headless run. This excludes setup and does not establish sustained graphical performance.
 
 Implementation complete. Check real-time telegraph readability, live sword break difficulty at 10.2 m/s and crowded corners manually. F requires a clear flat starting corridor. Local probes can hesitate at tight edges and trailing cells may briefly accelerate during a climbing turn. Separate creatures can overlap. Centipede legs remain attached to cells. Each dead cell uses one terrain-only sphere with the existing 18-second lifetime and shared debris cap.
+
+
+## Centipede impact and regeneration refinement
+- Added contact-weighted spring translation and rotation, two-link recoil propagation, spacing projection and temporary foot release. New leaders grow over 1.5 seconds while moving slowly and keeping their original ID and damage volume. Initial leaders remain fully formed. Validation in progress.
+
+- An inferred impulse weight failed compilation. Added an explicit float. Targeted motion, split, blade, response and attack tests passed. Measured 13.7 / 5.7 / 2.4 cm displacement at the strike and first two neighbors with the weak sweep. The same-tick transfer still spent 53% of energy before the second hit. Began debris tuning with flattened convex shells, lower-leg support capsules and contact-derived momentum.
+
+- All nine pieces in the mixed drop test slept within 274 ticks. The off-center tests produced opposite spin on opposite strikes. Existing expiry, cap, pose transfer and reset checks passed. Added one shared world-space droplet pool fed at successful strike sites using the sweep contact and impact vector.
+
+- Contact-point, gravity, color, burst count and cleanup checks passed, including a split into two living chains and suppressing the effect at zero intensity. Reviewed both Vulkan captures with green droplets and an emerging head. F3 displayed growth progress. Added a duplicate waist contact guard before final regression.
+
+### Verification and remaining checks
+- Linux Godot 4.6.1 passed import, the 120-frame startup check and all 31 suites. The original 28 include cursor combat, both species' terrain routes, arm and sword controls, waist accessibility, claw and pounce attacks, debris limits and restart. Updated timing checks require the new head to remain harmless while growing and then land its own attack.
+- New checks cover local twist and recoil falloff, foot release and replant, unchanged growth after another cut, repeated decapitation, opposite impact torques, nine sleeping pieces, one burst per cut and world-space trajectories. Four 12-cell chains and one spider recorded a 5.26 ms peak interval after warmup. Two live fragments with the 72-piece debris limit and initially full 256-droplet pool recorded 2.89 ms after setup. These fixed-step headless samples exclude rendering and creation spikes.
+- No open implementation milestone. Keep the 10.2 m/s cell threshold, 8 m/s leg threshold and 12.1 m/s waist threshold. Manually assess recoil and the 1.5 s vulnerability window against moving enemies, droplet readability under rapid cuts and piles on slopes. Debris uses approximate terrain-only collision. Droplets have no surface collision. Visual captures do not establish sustained frame rate or gameplay feel.

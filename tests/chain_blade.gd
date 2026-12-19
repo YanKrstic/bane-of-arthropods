@@ -25,6 +25,10 @@ func run():
 	print("tail ",events)
 	assert(events.size()==1 and events[0].result=="Break" and events[0].loss>0.4)
 	assert(c.cells.size()==7 and tail.parts.is_empty())
+	var blood = current_scene.get_node("Blood")
+	assert(blood.drops.size()==10)
+	for drop in blood.drops:
+		assert(drop.p.distance_to(sword.sweep.contact_point)<0.7)
 	grip(false)
 	key(KEY_G,true)
 	key(KEY_G,false)
@@ -33,6 +37,7 @@ func run():
 	key(KEY_R,true)
 	key(KEY_R,false)
 	await scene_changed
+	assert(current_scene.get_node("Blood").drops.is_empty())
 	for group in ["damageable","spiders","centipedes","cells","debris"]:
 		assert(get_node_count_in_group(group)==0)
 	print("PASS chain_blade")

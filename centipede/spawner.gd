@@ -11,6 +11,11 @@ const Chain = preload("res://centipede/chain.gd")
 @export_range(0.30,0.42) var radius := 0.36
 @export_range(0.76,0.94) var clearance := 0.82
 @export_range(8.5,14.0) var break_speed := 10.2
+@export_range(0.2,4.0,0.05) var regeneration_time := 1.5
+@export_group("Impact response")
+@export_range(0.6,2.0) var cell_mass := 1.0
+@export_range(80,400) var spring_stiffness := 210.0
+@export_range(12,40) var spring_damping := 22.0
 @export_group("Movement")
 @export_range(1,6) var speed := 3.25
 @export_range(0,0.3) var speed_variation := 0.13

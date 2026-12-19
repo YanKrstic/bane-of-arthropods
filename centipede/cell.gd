@@ -16,6 +16,14 @@ var claws: Array = []
 var legs := []
 var velocity := Vector3.ZERO
 var recoil := Vector3.ZERO
+var kick := Vector3.ZERO
+var tilt := Vector3.ZERO
+var spin := Vector3.ZERO
+var mass: float
+var rest_basis: Basis
+var growth := 1.0
+var growth_time := 0.0
+var tint: Color
 var lift := 0.0
 var aim := Vector3.ZERO
 
@@ -27,7 +35,9 @@ func setup(number: int, config, frame: Dictionary):
 	basis = Basis.looking_at(frame.f,frame.n)
 	radius = config.radius
 	add_to_group("cells")
-	var tint := Color("137a83") if uid%2 else Color("126074")
+	mass = config.cell_mass
+	rest_basis = basis
+	tint = Color("137a83") if uid%2 else Color("126074")
 	shell = Forms.orb(self,Vector3.ZERO,radius,tint)
 	shell.scale.z = config.spacing/(2*radius)
 	crest = Forms.orb(self,Vector3.UP*radius*0.63,radius*0.80,Color("29c5ae"))
@@ -43,28 +53,47 @@ func setup(number: int, config, frame: Dictionary):
 	add_to_group("damageable")
 	sync()
 
-func promote():
+func promote(seconds := 0.0):
 	joint.hide()
 	if head:
 		return
 	head = Node3D.new()
 	add_child(head)
-	crest.material_override.albedo_color = Color("b5f050")
-	shell.material_override.albedo_color = Color("144752")
+	growth_time = seconds
+	growth = 0.0 if seconds>0 else 1.0
 	for side in [-1,1]:
 		Forms.orb(head,Vector3(side*0.19,0.13,-0.29),0.095,Color("fff48a"))
 		var hook := Forms.rod(head,0.10,Color("f2a43b"),0.64)
 		var fang := Forms.rod(head,0.078,Color("edffad"),0.06)
 		claws.append([hook,fang])
 	pose_claws(0)
+	show_growth()
 	sync()
 
+func grow(dt: float):
+	growth = minf(1.0,growth+dt/growth_time)
+	show_growth()
+
+func show_growth():
+	var t := smoothstep(0,1,growth)
+	var pulse := sin(growth*PI)*sin(growth*TAU*3)
+	crest.material_override.albedo_color = Color("29c5ae").lerp(Color("b5f050"),t)
+	shell.material_override.albedo_color = tint.lerp(Color("144752"),t)
+	crest.scale.y = 0.51+0.085*pulse
+	head.scale = Vector3.ONE*maxf(0.01,smoothstep(0.08,0.80,growth))
+	head.position.y = pulse*0.035
+	for pair in claws:
+		for rod in pair:
+			rod.visible = growth>0.38
+
 func pose_claws(open: float):
+	var reach := maxf(0.01,smoothstep(0.38,1.0,growth))
 	for i in 2:
 		var side := 2*i-1
-		var elbow := Vector3(side*(0.42+0.10*open),-0.05,-0.54)
-		var end := Vector3(side*(0.12+0.19*open),0.02,-0.89)
-		Forms.link(claws[i][0],Vector3(side*0.23,0,-0.16),elbow)
+		var root := Vector3(side*0.23,0,-0.16)
+		var elbow := root.lerp(Vector3(side*(0.42+0.10*open),-0.05,-0.54),reach)
+		var end := root.lerp(Vector3(side*(0.12+0.19*open),0.02,-0.89),reach)
+		Forms.link(claws[i][0],root,elbow)
 		Forms.link(claws[i][1],elbow,end)
 
 func connect_to(previous):
@@ -75,29 +104,35 @@ func connect_to(previous):
 
 func update_pose(previous,space,dt: float,cycles: float):
 	var before := position
-	recoil *= exp(-dt*12)
 	position = sample.p+sample.n*lift+recoil
 	velocity = (position-before)/dt
 	var facing: Vector3 = sample.f if aim.is_zero_approx() else aim
-	basis = basis.slerp(Basis.looking_at(facing,sample.n),minf(1,dt*18))
+	rest_basis = rest_basis.slerp(Basis.looking_at(facing,sample.n),minf(1,dt*18))
+	basis = rest_basis
+	if tilt.length_squared()>0.000001:
+		basis = rest_basis.rotated(tilt.normalized(),tilt.length())
 	connect_to(previous)
 	sync()
 	# Raise and recoil offsets should not drive walking phase.
 	var travel := last_anchor.distance_to(sample.p)
 	last_anchor = sample.p
 	for leg in legs:
-		leg.solve(self,space,travel,cycles)
+		leg.solve(self,space,travel,cycles,false,dt)
 
 func sync():
 	var axis := basis.z*maxf(0,shell.scale.z*radius-radius)
-	parts[uid] = {"id":uid,"a":position-axis,"b":position+axis,"radius":radius,
+	parts[uid] = {"id":uid,"a":position-axis,"b":position+axis,"radius":radius,"mass":mass,
 		"region":("Head " if head else "Cell ")+str(uid)}
 
-func strike(id: int, strength: float, impulse: Vector3, _contact := Vector3.ZERO) -> String:
+func strike(id: int, strength: float, impulse: Vector3, contact := Vector3.INF) -> String:
 	if not parts.has(id):
 		return "Miss"
-	if strength>=get_parent().config.break_speed:
-		get_parent().destroy_cell(self,impulse)
+	if not contact.is_finite():
+		contact = position
+	var chain = get_parent()
+	impulse = impulse.normalized()*strength
+	chain.impact(self,impulse,contact)
+	if strength>=chain.config.break_speed:
+		chain.destroy_cell(self,impulse,contact)
 		return "Break"
-	recoil = impulse.limit_length(9)*0.014
 	return "Body"

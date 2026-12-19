@@ -42,6 +42,8 @@ func run():
 	c.cells[0].strike(c.cells[0].uid,14,Vector3.DOWN)
 	assert(next.head and next.position==at and next.sample.mode=="Up")
 	await settle(44)
+	assert(next.growth>0.4 and next.growth<0.6 and next.position.y>at.y)
+	await settle(64)
 	assert(next.position.y>2.7 and next.get_parent().cells.size()==6)
 	# Sweep across a middle cell and into its newly promoted neighbor
 	# within one tick. The second contact must use the reduced speed.

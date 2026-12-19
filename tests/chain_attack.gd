@@ -18,8 +18,10 @@ func run():
 	var first := false
 	var second := false
 	var raised := false
-	for i in 95:
+	for i in 148:
 		await physics_frame
+		if i<87:
+			assert(other.cells[0].growth<1 and other.brain.state=="Pursue" and not other.brain.landed)
 		if c.brain.state=="Windup":
 			assert(pool.player.health==100)
 			raised = raised or c.cells[0].lift>0.35

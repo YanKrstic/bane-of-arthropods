@@ -2,9 +2,9 @@ extends RefCounted
 
 const Forms = preload("res://forms.gd")
 
-static func create(spider, at: Vector3, velocity: Vector3, corpse := false) -> RigidBody3D:
-	var parent = spider.get_parent()
-	var tree: SceneTree = spider.get_tree()
+static func create(source, at: Vector3, mass: float, corpse := false) -> RigidBody3D:
+	var parent = source.get_parent()
+	var tree: SceneTree = source.get_tree()
 	while tree.get_node_count_in_group("debris") >= parent.debris_limit:
 		var oldest := tree.get_first_node_in_group("debris")
 		oldest.remove_from_group("debris")
@@ -13,13 +13,18 @@ static func create(spider, at: Vector3, velocity: Vector3, corpse := false) -> R
 	body.collision_layer = 0
 	body.collision_mask = 1
 	body.can_sleep = true
+	body.mass = mass
+	body.linear_damp = 0.72
+	body.angular_damp = 3.4
+	var material := PhysicsMaterial.new()
+	material.friction = 0.92
+	material.bounce = 0.02
+	body.physics_material_override = material
 	body.position = at
 	parent.add_child(body)
 	body.add_to_group("debris")
 	if corpse:
 		body.add_to_group("corpses")
-	body.linear_velocity = spider.motion.limit_length(3) + velocity.limit_length(4) + Vector3.UP*1.1
-	body.angular_velocity = Vector3(2.5,1,3)
 	var timer := body.create_tween()
 	timer.tween_interval(parent.debris_lifetime)
 	timer.tween_callback(body.queue_free)
@@ -41,29 +46,53 @@ static func mount_leg(body: RigidBody3D, leg):
 	leg.top_level = false
 	leg.global_transform = frame
 	capsule(body, leg.hip, leg.knee, 0.085*leg.factor)
-	capsule(body, leg.knee, leg.foot, 0.05*leg.factor)
+	capsule(body, leg.knee, leg.foot.move_toward(leg.knee,0.06*leg.factor), 0.05*leg.factor)
 
-static func mount_shell(body: RigidBody3D, shell: Node3D, radius: float):
-	var shape := SphereShape3D.new()
-	shape.radius = radius
-	Forms.collider(body, shape, body.to_local(shell.global_position))
+static func mount_shell(body: RigidBody3D, shell: Node3D, radius: float, length_scale := 1.0):
+	# Broad flat caps give the body stable resting faces even without legs.
+	var points := PackedVector3Array()
+	var orientation := shell.global_basis.orthonormalized()
+	for level in [-1,0,1]:
+		var width := 1.0 if level==0 else 0.68
+		for i in 8:
+			var angle := TAU*i/8.0
+			var vertex := Vector3(cos(angle)*width,level*0.76,sin(angle)*width*length_scale)
+			points.append(orientation*vertex*radius)
+	var shape := ConvexPolygonShape3D.new()
+	shape.points = points
+	shape.margin = 0.01
+	Forms.collider(body,shape,body.to_local(shell.global_position))
 	shell.reparent(body)
 
-static func retire(spider, impulse: Vector3, split: bool):
+# Approximate inertia around the part's centre. A central cut adds no spin.
+static func launch(body: RigidBody3D, motion: Vector3, impact: Vector3, point: Vector3, radius: float):
+	var change := (impact*0.14/body.mass).limit_length(3.2)
+	var arm := (point-body.global_position).limit_length(radius*1.5)
+	body.linear_velocity = motion.limit_length(3)+change
+	body.angular_velocity = (arm.cross(change)/(0.65*radius*radius)).limit_length(5.5)
+
+static func retire(spider, impulse: Vector3, split: bool, contact: Vector3):
 	spider.remove_from_group("spiders")
 	spider.remove_from_group("damageable")
 	spider.set_physics_process(false)
 	spider.parts.clear()
-	var spread: Vector3 = spider.basis.z * 2.3 if split else Vector3.ZERO
-	var front := create(spider, spider.position, impulse.limit_length(1.5)-spread, true)
+	var k: float = spider.size_factor
+	var center: Vector3 = spider.thorax.global_position
+	var back: Vector3 = spider.abdomen.global_position
+	var front := create(spider,center if split else center.lerp(back,0.5),k*k*(1.65 if split else 2.8),true)
 	var rear := front
 	if split:
-		rear = create(spider, spider.abdomen.global_position, impulse.limit_length(1.5)+spread, true)
+		rear = create(spider,back,1.15*k*k,true)
+		# A small opening impulse scales with the actual cut.
+		var spread: Vector3 = spider.basis.z*minf(0.65,impulse.length()*0.035)
+		launch(front,spider.motion-spread,impulse,contact,0.85*k)
+		launch(rear,spider.motion+spread,impulse,contact,0.54*k)
 	else:
 		spider.waist.reparent(front)
-	mount_shell(front, spider.thorax, 0.51*spider.size_factor)
-	mount_shell(rear, spider.abdomen, 0.54*spider.size_factor)
+		launch(front,spider.motion,impulse*0.4,contact,1.15*k)
+	mount_shell(front,spider.thorax,0.51*k)
+	mount_shell(rear,spider.abdomen,0.54*k)
 	for leg in spider.legs:
-		mount_leg(front, leg)
+		mount_leg(front,leg)
 	spider.legs.clear()
 	spider.queue_free()

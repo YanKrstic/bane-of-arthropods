@@ -143,9 +143,13 @@ func update_bridge():
 	Forms.link(waist,Vector3(0,bridge_height,Damage.BRIDGE_START*k),Vector3(0,bridge_height,Damage.BRIDGE_END*k))
 
 func strike(id: int, force: float, v: Vector3, contact := Vector3.INF):
+	if is_queued_for_deletion():
+		return "Miss"
 	if id == Damage.WAIST:
 		if force > body_sever_speed:
-			Damage.Debris.retire(self, v, true)
+			var at: Vector3 = contact if contact.is_finite() else waist.global_position
+			get_tree().call_group("blood","burst",at,v,true)
+			Damage.Debris.retire(self, v, true, at)
 			return "Split"
 	if id in [Damage.FRONT, Damage.REAR, Damage.WAIST]:
 		# Keep the supporting anchor fixed. The body and its capsules yield
@@ -160,9 +164,12 @@ func strike(id: int, force: float, v: Vector3, contact := Vector3.INF):
 		if force <= sever_speed:
 			leg.deflect(v, force / sever_speed, deflection_distance*size_factor, recovery_time, contact)
 			return "Push"
-		Damage.detach(self, leg, v)
+		# The final leg and its intact corpse are a single blade contact.
+		var at: Vector3 = contact if contact.is_finite() else leg.knee
+		get_tree().call_group("blood","burst",at,v,false)
+		Damage.detach(self, leg, v, at)
 		if legs.is_empty():
-			Damage.Debris.retire(self, v, false)
+			Damage.Debris.retire(self, v, false, at)
 			return "Kill"
 		update_bridge()
 		imbalance = 0

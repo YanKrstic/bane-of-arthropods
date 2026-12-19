@@ -1,5 +1,6 @@
 extends Node
 
+const Impact = preload("res://centipede/impact.gd")
 const Cell = preload("res://centipede/cell.gd")
 const Trail = preload("res://centipede/trail.gd")
 const Surface = preload("res://centipede/surface.gd")
@@ -76,7 +77,11 @@ func _physics_process(dt):
 	var space := player.get_world_3d().direct_space_state
 	brain.tick(self,space,dt)
 
+func impact(cell, impulse: Vector3, contact: Vector3):
+	Impact.push(cells,cells.find(cell),impulse,contact)
+
 func animate(space,dt: float):
+	Impact.solve(cells,dt,config)
 	var previous = null
 	for cell in cells:
 		cell.update_pose(previous,space,dt,config.gait_cycles_per_meter)
@@ -84,13 +89,15 @@ func animate(space,dt: float):
 
 # Transfer the original nodes, including all their solver state. Sword
 # contacts stay keyed by cell instance, even during the remainder of this tick.
-func destroy_cell(cell, impulse: Vector3):
+func destroy_cell(cell, impulse: Vector3, contact: Vector3):
 	var index := cells.find(cell)
 	if index<0:
 		return
 	var rear := cells.slice(index+1)
 	cells.resize(index)
-	discard(cell,impulse)
+	# Use the sweep's contact once, before either fragment is transferred.
+	get_tree().call_group("blood","burst",contact,impulse,cells.size()>=3 and rear.size()>=3)
+	discard(cell,impulse,contact)
 	if rear.size()>=3:
 		var child = config.new_chain()
 		child.pace = pace
@@ -103,25 +110,28 @@ func destroy_cell(cell, impulse: Vector3):
 			survivor.reparent(child)
 			survivor.cursor -= offset-1
 		rear[0].cursor = 0
-		rear[0].promote()
+		rear[0].promote(config.regeneration_time)
 		child.brain.choose(config,true)
 	else:
 		for dead in rear:
-			discard(dead,impulse*0.4)
+			discard(dead,impulse*0.4,contact)
 	if cells.size()>=3:
 		brain.choose(config,true)
 	else:
 		for dead in cells:
-			discard(dead,impulse*0.4)
+			discard(dead,impulse*0.4,contact)
 		cells.clear()
 		remove_from_group("centipedes")
 		set_physics_process(false)
 		queue_free()
 
-func discard(cell, impulse: Vector3):
+func discard(cell, impulse: Vector3, contact: Vector3):
 	cell.parts.clear()
 	cell.remove_from_group("damageable")
 	cell.remove_from_group("cells")
 	cell.joint.hide()
-	var body := Debris.create(self,cell.position,impulse,true)
-	Debris.mount_shell(body,cell,cell.radius)
+	var body := Debris.create(self,cell.position,cell.mass,true)
+	Debris.launch(body,cell.velocity,impulse,contact,cell.radius*1.6)
+	Debris.mount_shell(body,cell,cell.radius,cell.shell.scale.z)
+	for leg in cell.legs:
+		Debris.capsule(body,leg.knee,leg.foot.move_toward(leg.knee,0.05),0.043)

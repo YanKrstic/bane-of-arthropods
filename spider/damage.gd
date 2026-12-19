@@ -39,9 +39,11 @@ static func sync(spider, dt := 0.0):
 		update_segment(parts, leg.index*2, capsule(leg.index,leg.hip,leg.knee,0.127*k,mass), dt)
 		update_segment(parts, leg.index*2+1, capsule(leg.index,leg.knee,leg.foot,0.108*k,mass), dt)
 
-static func detach(spider, leg, velocity: Vector3):
+static func detach(spider, leg, velocity: Vector3, contact: Vector3):
 	spider.parts.erase(leg.index*2)
 	spider.parts.erase(leg.index*2+1)
 	spider.legs.erase(leg)
-	var body := Debris.create(spider, leg.knee, velocity)
+	var center: Vector3 = (leg.hip+2*leg.knee+leg.foot)*0.25
+	var body := Debris.create(spider,center,0.52*leg.factor*leg.factor)
+	Debris.launch(body,spider.motion,velocity,contact,0.78*leg.factor)
 	Debris.mount_leg(body, leg)

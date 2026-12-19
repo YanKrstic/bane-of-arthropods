@@ -10,13 +10,21 @@ func run():
 	await physics_frame
 	var pool = current_scene.get_node("Centipedes")
 	pool.circle_chance = 0
-	pool.create(Vector3(1.7,0,3.9),Vector3.RIGHT,9)
+	pool.retreat_chance = 0
+	var c = pool.create(Vector3(1.7,0,3.9),Vector3.RIGHT,9)
+	var cut = c.cells[4]
+	cut.strike(cut.uid,12,Vector3.LEFT*12,cut.position)
+	for i in 36:
+		await physics_frame
 	var spawn = current_scene.get_node("Spawner")
 	spawn.profile_weights = Vector3.UP
 	var example = spawn.create(Vector3(3,0,0),1.15,0.9,true)
 	example.cooldown = 1
 	spawn.create(Vector3(-3,0,1),0.85,1.2)
-	for i in 16:
+	for i in 8:
+		await physics_frame
+	example.strike(6,12,Vector3.LEFT*12,example.legs[6].knee)
+	for i in 8:
 		await physics_frame
 	for mode in [false,true]:
 		if mode:
@@ -24,7 +32,6 @@ func run():
 			var sword = current_scene.get_node("Player/Sword")
 			sword.grip(true)
 			example.strike(0, 5, Vector3.RIGHT)
-			example.strike(6,12,Vector3.LEFT)
 			for i in 5:
 				await physics_frame
 		current_scene.get_node("HUD").debug = mode

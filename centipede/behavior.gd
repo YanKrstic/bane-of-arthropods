@@ -31,6 +31,14 @@ func tick(c, space, dt: float):
 	var toward := delta.slide(Vector3.UP)
 	var distance := toward.length()
 	var aim := toward.normalized()
+	if head.growth<1:
+		# Keep the chosen maneuver queued. Travel slowly on the same
+		# surface path while the new head is unable to wind up or bite.
+		head.grow(dt)
+		var steer := -toward if state=="Withdraw" else toward
+		c.advance(space,steer,c.pace*0.36*dt,dt)
+		pose(c,space,dt,0)
+		return
 	timer = maxf(0,timer-dt)
 	cooldown = maxf(0,cooldown-dt)
 	c.motion = Vector3.ZERO
@@ -97,6 +105,8 @@ func pose(c,space,dt: float,target: float):
 
 func tips(head) -> Array:
 	var result := []
+	if head.growth<1:
+		return result
 	for pair in head.claws:
 		result.append(pair[1].to_global(Vector3.UP*0.5))
 	return result

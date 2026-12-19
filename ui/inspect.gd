@@ -141,7 +141,8 @@ func draw(canvas, enemies: Array):
 func draw_chain(chain,px: float):
 	var head = chain.cells[0]
 	var point := screen(head.position)
-	var info := "%d cells   %s   %s   %.1f m/s" % [chain.cells.size(),chain.brain.state,
+	var action: String = chain.brain.state if head.growth>=1 else "Grow %d%%" % (head.growth*100)
+	var info := "%d cells   %s   %s   %.1f m/s" % [chain.cells.size(),action,
 		head.sample.mode,chain.motion.length()]
 	hud.draw_rect(Rect2(point+Vector2(-113,-58),Vector2(226,22)),Color("101928de"))
 	hud.label(point+Vector2(-106,-42),info,13,AQUA)
