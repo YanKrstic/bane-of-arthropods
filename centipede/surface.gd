@@ -53,9 +53,15 @@ static func step(space, old: Dictionary, dir: Vector3, ds: float, h: float) -> D
 	if face and face.normal.y<0.25 and maxf(absf(face.position.x),absf(face.position.z))<15.6:
 		var wall: Vector3 = face.normal.slide(UP).normalized()
 		var gap: float = (p-face.position).dot(wall)-h
-		var radius := maxf(0.08,gap)
-		var center := p+UP*radius
-		return bend({"mode":"Climb","center":center,"wall":wall,"angle":0.0,"radius":radius},ds)
+		var approach := -dir.dot(wall)
+		# Preserve the incoming tangent at an oblique ascent. Aim the
+		# rounded turn at a point that still has a supporting wall.
+		if approach>0.1 and gap<=BEND*approach+ds:
+			var radius := maxf(0.08,gap/approach)
+			var center := p+UP*radius
+			var end := center+dir*radius
+			if ray(space,end,end-wall*(h+0.14)):
+				return bend({"mode":"Climb","center":center,"wall":wall,"entry":dir,"angle":0.0,"radius":radius},ds)
 	var below := next-UP*h
 	var support := ray(space,below+UP*0.55,below-UP*0.57)
 	if not support or support.normal.y<0.56:
@@ -95,6 +101,9 @@ static func bend(state: Dictionary, ds: float) -> Dictionary:
 	var n := wall*cos(a)+UP*sin(a) if down else UP*cos(a)+wall*sin(a)
 	var f := wall*sin(a)-UP*cos(a) if down else UP*sin(a)-wall*cos(a)
 	var p: Vector3 = state.center-state.radius*n
+	if not down:
+		f = UP*sin(a)+state.entry*cos(a)
+		p = state.center+(state.entry*sin(a)-UP*cos(a))*state.radius
 	if a>=PI/2:
 		if down:
 			return floor_frame(p,UP,wall)

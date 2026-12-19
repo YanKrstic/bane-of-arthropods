@@ -7,6 +7,7 @@ const Surface = preload("res://centipede/surface.gd")
 const Debris = preload("res://spider/debris.gd")
 
 var brain := preload("res://centipede/behavior.gd").new()
+@onready var occupancy = $"../../Occupancy"
 var config
 var player: CharacterBody3D
 var cells := []
@@ -17,6 +18,8 @@ var motion := Vector3.ZERO
 var travel := 0.0
 var steering := 1.0
 var blocked := false
+var detour := Vector3.ZERO
+var detour_time := 0.0
 
 func _ready():
 	add_to_group("centipedes")
@@ -36,10 +39,13 @@ func build(at: Vector3, forward: Vector3, count: int):
 			cell.promote()
 		else:
 			cell.connect_to(cells[i-1])
+	occupancy.chain(self)
 
 func heading(target: Vector3, ds: float) -> Vector3:
 	var front: Vector3 = trail[0].f.slide(Vector3.UP).normalized()
-	var desired := target.slide(Vector3.UP).normalized()
+	var desired: Vector3 = occupancy.steer(self,target.normalized(),pace,Vector3.UP,true).slide(Vector3.UP).normalized()
+	if detour_time>0:
+		desired = detour.normalized()
 	if desired.is_zero_approx():
 		desired = front
 	var angle := front.signed_angle_to(desired,Vector3.UP)
@@ -57,6 +63,7 @@ func heading(target: Vector3, ds: float) -> Vector3:
 	return front.rotated(Vector3.UP,clampf(angle,-limit,limit))
 
 func advance(space, desired: Vector3, distance: float, dt: float, locked := false):
+	detour_time = maxf(0,detour_time-dt)
 	var frame: Dictionary = trail[0]
 	var aim: Vector3 = heading(desired,distance) if frame.mode=="Floor" else frame.f
 	if locked:
@@ -69,9 +76,19 @@ func advance(space, desired: Vector3, distance: float, dt: float, locked := fals
 	blocked = motion.is_zero_approx() and distance>0
 	if blocked:
 		return
-	travel += motion.length()*dt
 	trail.push_front(next)
-	Trail.follow(cells,trail,config.spacing)
+	Trail.follow(cells,trail,config.spacing,false)
+	var obstruction: Dictionary = occupancy.chain_blocked(self)
+	if obstruction:
+		trail.pop_front()
+		Trail.follow(cells,trail,config.spacing)
+		motion = Vector3.ZERO
+		blocked = true
+		if not locked:
+			yield_space(space,obstruction,dt)
+		return
+	travel += motion.length()*dt
+	Trail.trim_tail(cells,trail)
 
 func _physics_process(dt):
 	var space := player.get_world_3d().direct_space_state
@@ -93,6 +110,8 @@ func destroy_cell(cell, impulse: Vector3, contact: Vector3):
 	var index := cells.find(cell)
 	if index<0:
 		return
+	var reserved: Vector3 = occupancy.bodies[self][0].reserved
+	occupancy.forget(self)
 	var rear := cells.slice(index+1)
 	cells.resize(index)
 	# Use the sweep's contact once, before either fragment is transferred.
@@ -112,10 +131,13 @@ func destroy_cell(cell, impulse: Vector3, contact: Vector3):
 		rear[0].cursor = 0
 		rear[0].promote(config.regeneration_time)
 		child.brain.choose(config,true)
+		occupancy.chain(child)
 	else:
 		for dead in rear:
 			discard(dead,impulse*0.4,contact)
 	if cells.size()>=3:
+		occupancy.chain(self)
+		occupancy.reserve(self,reserved)
 		brain.choose(config,true)
 	else:
 		for dead in cells:
@@ -135,3 +157,51 @@ func discard(cell, impulse: Vector3, contact: Vector3):
 	Debris.mount_shell(body,cell,cell.radius,cell.shell.scale.z)
 	for leg in cell.legs:
 		Debris.capsule(body,leg.knee,leg.foot.move_toward(leg.knee,0.05),0.043)
+
+# Move a short section of the recorded route sideways on continuous
+# floors. Re-sample the links together instead of bending one joint away.
+func yield_space(space, obstruction: Dictionary, dt: float):
+	var at: int = obstruction.index
+	var frame: Dictionary = cells[at].sample
+	if frame.mode!="Floor":
+		return
+	var away: Vector3 = obstruction.normal.slide(frame.n).normalized()
+	if away.is_zero_approx():
+		away = frame.f.cross(frame.n)
+	var lateral: Vector3 = frame.f.cross(frame.n)
+	if lateral.dot(away)<0:
+		lateral = -lateral
+	var direction := (away+lateral*0.85).normalized()
+	var shift: Vector3 = direction*occupancy.correction_speed*dt*0.7
+	if at<=1:
+		detour = lateral+away*0.5
+		detour_time = 0.46
+	var changes := {}
+	var start: int = cells[at].cursor
+	for sign_step in [-1,1]:
+		var j := start if sign_step<0 else start+1
+		var span := []
+		var distance := 0.0
+		var last: Vector3 = frame.p
+		while j>=0 and j<trail.size():
+			var row: Dictionary = trail[j]
+			distance += last.distance_to(row.p)
+			if distance>2.5 or row.mode!="Floor":
+				break
+			if not occupancy.supported(space,row.p-row.n*config.clearance,row.n,shift) \
+					or Surface.ray(space,row.p,row.p+direction*(config.radius+shift.length())):
+				break
+			span.append([j,distance])
+			last = row.p
+			j += sign_step
+		if j<0 or j>=trail.size():
+			distance = 2.5
+		if distance<0.48:
+			return
+		for entry in span:
+			var moved: Dictionary = trail[entry[0]].duplicate()
+			moved.p += shift.slide(moved.n)*(1-smoothstep(0,distance,entry[1]))
+			changes[entry[0]] = moved
+	for j in changes:
+		trail[j] = changes[j]
+	Trail.follow(cells,trail,config.spacing)

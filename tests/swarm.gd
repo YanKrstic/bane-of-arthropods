@@ -28,7 +28,10 @@ func run():
 	var max_dist := 0.0
 	var max_leg := 0.0
 	var worst_dt := 0.0
+	var overlap := 0.0
 	for i in 580:
+		if i%4==0:
+			overlap = maxf(overlap,preload("res://tests/spacing.gd").depth(current_scene))
 		var t := Time.get_ticks_usec()
 		await physics_frame
 		worst_dt = maxf(worst_dt,(Time.get_ticks_usec()-t)/1000.0)
@@ -40,6 +43,8 @@ func run():
 	for s in get_nodes_in_group("spiders"):
 		max_dist = maxf(max_dist,s.position.length())
 		print(s.position," ",s.state)
+	print("max overlap ",overlap)
+	assert(overlap<0.11)
 	print("health ",player.health," max leg ",max_leg," worst ms ",worst_dt)
 	assert(player.health<5000 and max_dist<6)
 	print("PASS swarm")

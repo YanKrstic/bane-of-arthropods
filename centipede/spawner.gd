@@ -126,6 +126,6 @@ func spawn():
 					break
 			if not clear:
 				break
-		if clear:
+		if clear and not $"../Occupancy".blocked(null,at+Vector3.UP*clearance,tail+Vector3.UP*clearance,radius):
 			return create(at,-rear,count)
 	return null

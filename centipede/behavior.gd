@@ -46,9 +46,10 @@ func tick(c, space, dt: float):
 		var before := tips(head)
 		c.advance(space,direction,cfg.attack_speed*dt,dt,true)
 		pose(c,space,dt,0)
-		if not landed:
+		if not landed and not c.blocked:
 			test_claws(c,space,before,tips(head))
 		if timer<=0 or c.blocked:
+			c.occupancy.release(c)
 			begin("Recover",0.32)
 			cooldown = cfg.cooldown
 		return
@@ -60,7 +61,17 @@ func tick(c, space, dt: float):
 		pose(c,space,dt,1)
 		if timer<=0:
 			landed = false
-			begin("Lunge",clampf(distance-0.46,0.55,cfg.attack_reach)/cfg.attack_speed)
+			var reach := clampf(distance-0.46,0.55,cfg.attack_reach)
+			var start: Vector3 = head.sample.p
+			# Commit to the clear prefix when another body cuts the lane.
+			while reach>0.32 and c.occupancy.blocked(c,start,start+direction*reach,cfg.radius):
+				reach -= 0.16
+			if reach<=0.32:
+				side *= -1
+				begin("Orbit",1.1)
+			else:
+				c.occupancy.reserve(c,start+direction*reach)
+				begin("Lunge",reach/cfg.attack_speed)
 		return
 	if state=="Recover":
 		pose(c,space,dt,0)
@@ -117,8 +128,11 @@ func test_claws(c, space, before: Array, after: Array):
 		var near := Geometry3D.get_closest_points_between_segments(before[i],after[i],p+Vector3.UP*0.32,p+Vector3.UP*1.53)
 		if near[0].distance_to(near[1])>0.39:
 			continue
+		if c.occupancy.blocked(c,c.cells[0].position,near[1],0,false):
+			continue
 		if Surface.ray(space,c.cells[0].position,near[0]) or Surface.ray(space,near[0],near[1]):
 			continue
 		landed = true
-		c.player.bite(c.config.damage)
+		var point: Vector3 = near[1]+(near[0]-near[1]).normalized()*0.32
+		c.player.bite(c.config.damage,point,after[i]-before[i])
 		return

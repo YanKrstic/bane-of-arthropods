@@ -17,7 +17,7 @@ func run():
 	var b := a+Vector3.RIGHT*0.4
 	sweep.scan(pool.player.get_world_3d().direct_space_state,[target],a,a,b,a+shift,b+shift,0.025,2,true)
 	assert(sweep.last_result=="Break" and get_node_count_in_group("centipedes")==2)
-	assert(blood.drops.size()==16)
+	assert(blood.drops.size()==24)
 	var mean := Vector3.ZERO
 	for d in blood.drops:
 		assert(d.p==sweep.contact_point and d.color.g>d.color.r and d.color.g>d.color.b)
@@ -27,21 +27,21 @@ func run():
 	var initial: Vector3 = blood.drops[0].v
 	await settle(5)
 	var drop = blood.drops[0]
-	assert(drop.v.y<initial.y and blood.multimesh.visible_instance_count==16)
+	assert(drop.v.y<initial.y and blood.multimesh.visible_instance_count==24)
 	assert(drop.p.distance_to(start+initial*5/60.0+Vector3.DOWN*4.9*pow(5/60.0,2))<0.001)
 	var s = spawn.create(Vector3(-3,0,0))
 	var knee: Vector3 = s.legs[0].knee
 	s.strike(0,4,Vector3.LEFT*4,knee)
-	assert(blood.drops.size()==16)
+	assert(blood.drops.size()==24)
 	s.strike(0,12,Vector3.LEFT*12,knee)
-	assert(blood.drops.size()==26 and blood.drops.back().p==knee)
+	assert(blood.drops.size()==39 and blood.drops.back().p==knee)
 	var waist: Vector3 = s.waist.global_position
 	s.strike(-3,18,Vector3.LEFT*18,waist)
-	assert(blood.drops.size()==42 and blood.drops.back().p==waist)
-	assert(s.strike(-3,18,Vector3.LEFT*18,waist)=="Miss" and blood.drops.size()==42)
+	assert(blood.drops.size()==63 and blood.drops.back().p==waist)
+	assert(s.strike(-3,18,Vector3.LEFT*18,waist)=="Miss" and blood.drops.size()==63)
 	blood.intensity = 0
 	spawn.create(Vector3(4,0,1)).strike(-3,16,Vector3.RIGHT)
-	assert(blood.drops.size()==42)
+	assert(blood.drops.size()==63)
 	blood.intensity = 1
 	for i in 12:
 		var spider = spawn.create(Vector3(4,0,0))
@@ -50,7 +50,7 @@ func run():
 	assert(get_node_count_in_group("debris")==spawn.debris_limit)
 	assert(blood.drops.size()==blood.LIMIT)
 	var peak := 0.0
-	for i in 36:
+	for i in 106:
 		var start_time := Time.get_ticks_usec()
 		await physics_frame
 		if i>0:

@@ -14,7 +14,7 @@ func run():
 	assert(s.legs.size()==7 and s.parts.size()==17)
 	for i in 48:
 		await physics_frame
-	assert(p.health==88)
+	assert(p.health==100-s.light_damage)
 	for i in range(1,6):
 		s.strike(i,12,Vector3.RIGHT)
 	await physics_frame

@@ -78,19 +78,20 @@ func prepare(s) -> bool:
 	origin = s.anchor
 	facing = offset.slide(Vector3.UP).normalized()
 	hit = false
-	begin("Wind-up",s.windup_time*timing/strength)
+	if offset.slide(Vector3.UP).length()<=0.32+s.light_reach*s.size_factor and facing.dot(-s.basis.z)>0.78:
+		begin("Bite wind-up",s.light_windup*timing)
+	else:
+		begin("Wind-up",s.windup_time*timing/strength)
 	return true
 
 func clear_landing(s, landing: Vector3) -> bool:
-	for other in s.get_tree().get_nodes_in_group("spiders"):
-		if other == s:
-			continue
-		var nearby: Vector3 = other.attack.destination if other.attack.state=="Pounce" else other.anchor
-		if nearby.distance_to(landing)<0.51*(s.size_factor+other.size_factor):
-			return false
-	return true
+	var front: Vector3 = landing+Vector3.UP*s.clearance
+	var back: Vector3 = front-facing*1.485*s.size_factor
+	return not s.occupancy.blocked(s,front,front,0.51*s.size_factor) \
+		and not s.occupancy.blocked(s,back,back,0.54*s.size_factor)
 
 func plan_launch(s) -> bool:
+	origin = s.anchor
 	assess(s)
 	var planted := 0
 	for leg in s.legs:
@@ -115,8 +116,8 @@ func plan_launch(s) -> bool:
 		if step.dot(offset)<=0:
 			step = offset.normalized()*0.15*k
 		step = step.limit_length(reach_limit(s)+extra)
+		facing = step.normalized()
 		if clear_landing(s,origin+step):
-			facing = step.normalized()
 			reach = step.length()
 			break
 	if reach<0.001:
@@ -138,6 +139,11 @@ func plan_launch(s) -> bool:
 		query.transform = Transform3D(Basis.IDENTITY,destination+Vector3.UP*s.clearance)
 		if s.get_world_3d().direct_space_state.intersect_shape(query,1):
 			return false
+	var front: Vector3 = destination+Vector3.UP*s.clearance
+	var back: Vector3 = front-facing*1.485*k
+	if s.occupancy.blocked(s,s.thorax.global_position,front,0.51*k) or s.occupancy.blocked(s,s.abdomen.global_position,back,0.54*k):
+		return false
+	s.occupancy.reserve(s,front,back)
 	start_height = s.position.y - origin.y
 	# Complete the final steering adjustment before committing to the arc.
 	for leg in s.legs:
@@ -154,12 +160,21 @@ func face_target(s, dt: float):
 
 func flight(s, t: float, dt: float):
 	var last: Vector3 = s.position
-	s.anchor = origin.lerp(destination,t)
+	var next_anchor := origin.lerp(destination,t)
 	var arc := 4*t*(1-t)
 	var lift: float = 0.10 if lunge else minf(s.jump_height*strength,duration*1.78)
 	var height: float = lerpf(start_height,s.clearance*0.86,t)+arc*lift*s.size_factor
-	s.position = s.anchor+Vector3.UP*height
+	var next := next_anchor+Vector3.UP*height
+	var shift := next-last
+	var stopped: bool = s.occupancy.blocked(s,s.thorax.global_position,s.thorax.global_position+shift,0.51*s.size_factor,false) \
+		or s.occupancy.blocked(s,s.abdomen.global_position,s.abdomen.global_position+shift,0.54*s.size_factor,false)
+	if stopped:
+		t = 1
+	else:
+		s.anchor = next_anchor
+		s.position = next
 	s.motion = (s.position-last)/dt
+	s.mouth.pose(1-smoothstep(0.18,0.78,t))
 	for leg in s.legs:
 		s.place(leg)
 		var folded: Vector3 = s.position + s.basis*(leg.stance*(0.8 if lunge else 0.62)) - s.up*0.31*s.size_factor
@@ -167,18 +182,55 @@ func flight(s, t: float, dt: float):
 		leg.foot = airborne.lerp(leg.desired,smoothstep(0.62,1,t))
 		leg.planted = t>=1 and leg.supported
 		leg.solve(s.transform,dt,s.duration)
-	if not hit and available(s) and (lunge or wide_support(s)):
+	if not stopped and not hit and available(s) and (lunge or wide_support(s)):
 		var axis: Vector3 = s.player.position
 		var pair := Geometry3D.get_closest_points_between_segments(last,s.position,
 			axis+Vector3.UP*0.32,axis+Vector3.UP*1.53)
-		if pair[0].distance_to(pair[1]) <= 0.32+s.contact_radius*s.size_factor and not s.ray(pair[0],pair[1]):
+		if pair[0].distance_to(pair[1]) <= 0.32+s.contact_radius*s.size_factor and not s.ray(pair[0],pair[1]) \
+				and not s.occupancy.blocked(s,pair[0],pair[1],0,false):
 			hit = true
-			s.player.bite(s.bite_damage)
+			var point: Vector3 = pair[1]+(pair[0]-pair[1]).normalized()*0.32
+			s.player.bite(s.bite_damage,point,s.motion)
 	if t>=1:
+		s.occupancy.release(s)
 		s.behavior.landed(s,hit)
 		s.cooldown = s.bite_interval*interval*(1.0 if hit else lerpf(1.20,0.66,s.persistence))
 		s.motion = Vector3.ZERO
 		begin("Landing",0.12)
+
+func bite(s, dt: float, t: float):
+	var before: Array = s.mouth.tips()
+	var amount := 0.0
+	var lean := 0.0
+	var closing := state=="Bite"
+	match state:
+		"Bite wind-up":
+			face_target(s,dt)
+			amount = smoothstep(0,1,t)
+			lean = 0.35*amount
+		"Bite":
+			amount = 1-smoothstep(0,1,t)
+			lean = 1-0.65*amount
+		"Bite recovery":
+			lean = 1-smoothstep(0,1,t)
+	s.mouth.pose(amount)
+	var height: float = s.resting_height()+0.11*s.size_factor*amount-s.compression
+	s.position = s.anchor+s.up*height+facing*(0.18*lean*s.size_factor)+s.recoil
+	s.occupancy.separate_spider(s,dt)
+	for leg in s.legs:
+		leg.solve(s.transform,dt,s.duration)
+	if closing and not hit and available(s):
+		hit = s.mouth.sweep(s,before)
+	if t>=1:
+		match state:
+			"Bite wind-up":
+				begin("Bite",0.09)
+			"Bite":
+				s.behavior.landed(s,hit)
+				s.cooldown = s.light_interval*interval
+				begin("Bite recovery",s.light_recovery)
+			"Bite recovery":
+				state = "Pursuit"
 
 func tick(s, dt: float) -> bool:
 	if state=="Pursuit" and not prepare(s):
@@ -189,6 +241,9 @@ func tick(s, dt: float) -> bool:
 		flight(s,t,dt)
 		return true
 	s.motion = Vector3.ZERO
+	if state in ["Bite wind-up","Bite","Bite recovery"]:
+		bite(s,dt,t)
+		return true
 	var compression := 0.0
 	match state:
 		"Wind-up":
@@ -197,11 +252,13 @@ func tick(s, dt: float) -> bool:
 				facing = aim_direction.normalized()
 			face_target(s,dt)
 			compression = smoothstep(0,0.8,t)
+			s.mouth.pose(compression)
 			if not available(s):
 				begin("Recovery",s.landing_recovery)
 			elif t>=1:
 				if plan_launch(s):
 					return true
+				s.mouth.pose(0)
 				s.behavior.blocked(s)
 				s.cooldown = 0.28
 				begin("Recovery",s.landing_recovery)
@@ -215,6 +272,7 @@ func tick(s, dt: float) -> bool:
 				state = "Pursuit"
 	var height: float = maxf(0.53*s.size_factor,s.resting_height()*(1.0-0.32*compression))
 	s.position = s.position.lerp(s.anchor+s.up*(height-s.compression)+s.recoil,1-exp(-24*dt))
+	s.occupancy.separate_spider(s,dt)
 	for leg in s.legs:
 		s.place(leg)
 		var tolerance: float = s.stride

@@ -19,15 +19,21 @@ func run():
 	var longest := 0
 	var close := 0
 	var attempts := {}
+	var starts := {}
 	var gap := 0.0
 	var ms := 0.0
+	var overlap := 0.0
 	for i in 660:
+		if i%4==0:
+			overlap = maxf(overlap,preload("res://tests/spacing.gd").depth(current_scene))
 		var t := Time.get_ticks_usec()
 		await physics_frame
 		if i>5:
 			ms = maxf(ms,(Time.get_ticks_usec()-t)/1000.0)
 		for c in pack:
 			var head = c.cells[0]
+			if c.brain.state=="Windup":
+				starts[head.uid] = true
 			if c.brain.state=="Lunge":
 				attempts[head.uid] = true
 			fastest = maxf(c.motion.length(),fastest)
@@ -39,7 +45,9 @@ func run():
 				gap = maxf(absf(cell.position.distance_to(c.cells[j-1].position)-pool.spacing),gap)
 				if j>2 and cell.position.distance_to(head.position)<0.6:
 					close += 1
-	print("peak ms ",ms," head ",fastest," cell ",worst," gap ",gap," overlaps ",close," history ",longest," hp ",pool.player.health," attempts ",attempts)
+	print("max overlap ",overlap)
+	assert(overlap<0.11)
+	print("peak ms ",ms," head ",fastest," cell ",worst," gap ",gap," overlaps ",close," history ",longest," hp ",pool.player.health," windups ",starts," attempts ",attempts)
 	for c in pack:
 		print(c.cells[0].position," ",c.brain.state," ",c.cells[0].sample.mode," ",c.blocked)
 	assert(attempts.size()==pack.size() and pool.player.health<5000)

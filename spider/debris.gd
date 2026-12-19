@@ -72,6 +72,7 @@ static func launch(body: RigidBody3D, motion: Vector3, impact: Vector3, point: V
 	body.angular_velocity = (arm.cross(change)/(0.65*radius*radius)).limit_length(5.5)
 
 static func retire(spider, impulse: Vector3, split: bool, contact: Vector3):
+	spider.occupancy.forget(spider)
 	spider.remove_from_group("spiders")
 	spider.remove_from_group("damageable")
 	spider.set_physics_process(false)

@@ -4,6 +4,7 @@ func _initialize():
 	run.call_deferred()
 
 func run():
+	seed(482)
 	change_scene_to_file("res://main.tscn")
 	await scene_changed
 	await physics_frame
@@ -60,6 +61,8 @@ func run():
 		s.queue_free()
 		await physics_frame
 	var close = spawn.create(Vector3(1.6,0,0))
+	# Launch outside bite range before pursuit closes the gap.
+	close.cooldown = 0
 	for i in 35:
 		await physics_frame
 		if close.attack.state=="Pounce":

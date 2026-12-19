@@ -52,6 +52,13 @@ var attack := preload("res://spider/attack.gd").new()
 @export_range(0.25,2) var bite_interval := 0.75
 @export var bite_damage := 12
 @export_range(0.42,0.6) var contact_radius := 0.51
+@export_group("Close bite")
+@export_range(1,12) var light_damage := 6
+@export_range(0.65,1.15) var light_reach := 1.13
+@export_range(0.08,0.35) var light_windup := 0.15
+@export_range(0.1,0.5) var light_recovery := 0.24
+@export_range(0.35,1.5) var light_interval := 0.60
+var mouth := preload("res://spider/mouth.gd").new()
 @export_group("Limb impacts")
 ## Effective contact speed in metres per second, evaluated per hit.
 @export_range(1, 25, 0.1) var sever_speed := 8.0
@@ -77,6 +84,11 @@ var limp := 0.0
 var player: Node3D
 var legs: Array[Leg] = []
 var parts := {}
+@onready var occupancy = $"../../Occupancy"
+var before_angle: float
+var before_up: Vector3
+var before_pose: Transform3D
+var before_anchor: Vector3
 var anchor: Vector3
 var up := Vector3.UP
 var motion := Vector3.ZERO
@@ -101,6 +113,9 @@ func _ready():
 	var seat := Vector3.UP*maxf(0,1.0-k)*0.48
 	thorax = Forms.orb(self,seat,0.51*k,Color("752940"))
 	abdomen = Forms.orb(self,seat+Damage.ABDOMEN*k, 0.54*k, Color("361d3d"))
+	mouth.setup(thorax,k)
+	occupancy.track(self,thorax,0.51*k)
+	occupancy.track(self,abdomen,0.54*k)
 	warning_mark = Forms.box(abdomen,Vector3(0,0.49,0)*k,Vector3(0.17,0.1,0.42)*k,Color("ef5d42"))
 	waist = Forms.rod(self, waist_radius*k, Color("ea754a"), 1.0)
 	for side in [-1,1]:
@@ -190,6 +205,7 @@ func strike(id: int, force: float, v: Vector3, contact := Vector3.INF):
 	return "Miss"
 
 func lose_support():
+	mouth.pose(0)
 	behavior.resume(self)
 	if legs.size()==2:
 		attack.state = "Crawl"
@@ -204,6 +220,10 @@ func lose_support():
 	motion = Vector3.ZERO
 
 func _physics_process(dt):
+	before_angle = traversal.angle
+	before_up = up
+	before_pose = transform
+	before_anchor = anchor
 	recoil *= exp(-10*dt/sqrt(effective_mass))
 	compression *= exp(-8*dt)
 	if state=="Down":
@@ -230,6 +250,8 @@ func _physics_process(dt):
 	if attacking:
 		Damage.sync(self, dt)
 		return
+	if mouth.opening>0:
+		mouth.pose(0)
 	var offset := (player.position-anchor).slide(Vector3.UP)
 	var wish := offset.normalized()
 	if offset.length()<0.32+1.13*size_factor and absf(player.position.y-anchor.y)<0.7:
@@ -240,10 +262,7 @@ func _physics_process(dt):
 		var angled := (wish+wish.cross(Vector3.UP)*behavior.side*0.72).normalized()
 		if behavior.safe(self,angled):
 			wish = angled
-	for other in get_tree().get_nodes_in_group("spiders"):
-		if other != self:
-			var away: Vector3 = position-other.position
-			wish += away.normalized()*clampf((0.975*(size_factor+other.size_factor)-away.length())*1.5,0,1.4)
+	wish = occupancy.steer(self,wish,pace*mobility(),up)
 	# Keep bodies outside the player even when crowded from behind.
 	if offset.length()<0.32+0.93*size_factor and absf(player.position.y-anchor.y)<0.7:
 		var toward := offset.normalized()
@@ -257,6 +276,7 @@ func _physics_process(dt):
 	var speed := pace*mobility()
 	motion = wish.slide(Vector3.UP).limit_length()*speed
 	traversal.advance(self,dt,speed)
+	occupancy.separate_spider(self,dt)
 	gait(dt)
 	Damage.sync(self, dt)
 

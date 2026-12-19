@@ -8,6 +8,8 @@ func run():
 	await scene_changed
 	await physics_frame
 	await physics_frame
+	current_scene.get_node("Blood").rng.seed = 123
+	current_scene.get_node("Player").bite(6,Vector3(0.25,1,0),Vector3.RIGHT)
 	var pool = current_scene.get_node("Centipedes")
 	pool.circle_chance = 0
 	pool.retreat_chance = 0
@@ -37,6 +39,9 @@ func run():
 		current_scene.get_node("HUD").debug = mode
 		await process_frame
 		await RenderingServer.frame_post_draw
+		var stains = current_scene.get_node("Blood").stains
+		assert(stains.marks.size()>=30)
+		assert(stains.multimesh.get_instance_transform(0).origin.distance_to(stains.marks[0].point)<0.012)
 		var path := "/tmp/bane-%s.png" % mode
 		print(root.get_texture().get_image().save_png(path),path)
 	quit()

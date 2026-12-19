@@ -85,7 +85,12 @@ func _physics_process(dt):
 	legs[0].rotation.x = sin(phase)*flat.length()*0.11
 	legs[1].rotation.x = -legs[0].rotation.x
 
-func bite(amount: int):
+func bite(amount: int, contact := Vector3.INF, direction := Vector3.UP):
+	if health<=0 or amount<=0:
+		return
+	var blood = $"../Blood"
+	var point: Vector3 = contact if contact.is_finite() else position+Vector3.UP
+	blood.burst(point,direction.normalized()*12,false,blood.player_color)
 	health = maxi(0,health-amount)
 	hurt = 0.23
 	if health == 0:

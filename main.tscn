@@ -8,6 +8,7 @@
 [ext_resource type="Script" uid="uid://dbnrdop6t8o6b" path="res://ui/hud.gd" id="6"]
 [ext_resource type="Script" uid="uid://d1c6begwtnxp2" path="res://centipede/spawner.gd" id="7"]
 [ext_resource type="Script" uid="uid://dcvbgcl0d2j6b" path="res://combat/blood.gd" id="8"]
+[ext_resource type="Script" uid="uid://wvhh7fr8svt6" path="res://arena/occupancy.gd" id="9"]
 
 [node name="Arena" type="Node3D" unique_id=2112632667]
 script = ExtResource("1")
@@ -20,6 +21,9 @@ script = ExtResource("2")
 
 [node name="Sword" type="Node3D" parent="Player" unique_id=1627266449]
 script = ExtResource("4")
+
+[node name="Occupancy" type="Node" parent="."]
+script = ExtResource("9")
 
 [node name="Spawner" type="Node" parent="." unique_id=1092477919]
 script = ExtResource("5")

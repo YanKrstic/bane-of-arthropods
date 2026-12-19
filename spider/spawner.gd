@@ -65,7 +65,8 @@ func spawn():
 			if cell.global_position.distance_to(hit.position+Vector3.UP*0.83*k)<1.4+2.05*k:
 				clear = false
 				break
-		if clear:
+		var shell: Vector3 = hit.position+Vector3.UP*0.83*k
+		if clear and not $"../Occupancy".blocked(null,shell,shell+rear*1.485*k,0.54*k):
 			return create(hit.position,k,randf_range(min_speed,max_speed),true)
 	return null
 
