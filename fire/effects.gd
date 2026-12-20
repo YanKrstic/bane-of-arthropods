@@ -150,6 +150,11 @@ func draw_fire(fire, dt: float):
 		if not is_instance_valid(part.mesh):
 			continue
 		var p: Vector3 = part.mesh.global_position if part.mesh.visible else part.mount.global_position
+		if part==fire.player_part:
+			# Keep flames on the camera-facing surface of the larger torso.
+			var chest: Vector3 = fire.player.rig.model.to_global(fire.player.rig.chest_point)
+			var front: Vector3 = fire.player.camera.basis.z.slide(Vector3.UP).normalized()
+			p = chest+front*part.radius*0.88-Vector3.UP*0.36
 		var size: float = (0.38+part.radius*1.2)*part.intensity()*power
 		var phase: float = part.mesh.get_instance_id()%223*0.15
 		tongue(p+Vector3.UP*part.radius*0.55,size,phase,true)

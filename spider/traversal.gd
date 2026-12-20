@@ -52,7 +52,7 @@ func on_floor(s, dt: float, speed: float, can_climb: bool):
 	var origin: Vector3 = s.anchor+Y*step_probe
 	var ahead: Dictionary = s.ray(origin,origin+direction*s.clearance)
 	if ahead and absf(ahead.normal.y)<0.1:
-		if not can_climb or maxf(absf(ahead.position.x),absf(ahead.position.z))>15.6:
+		if not can_climb or ahead.collider.is_in_group("cave_boundary") or ahead.collider.is_in_group("arena_boundary"):
 			blocking = ahead.collider
 			avoid(s,ahead.normal)
 			return

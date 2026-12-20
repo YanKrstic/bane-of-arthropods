@@ -48,10 +48,10 @@ func spawn():
 		# Try the requested ring first, then fan out when crowded.
 		var radius := distance if i<32 else clampf(distance+randf_range(-3,4),4,15)
 		var point: Vector3 = player.position+Vector3.RIGHT.rotated(Vector3.UP,angle+i*2.4)*radius
-		if maxf(absf(point.x),absf(point.z))>15.75-2.05*k:
+		if not get_parent().level.inside_map(point,2.05*k):
 			continue
 		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(point+Vector3.UP*6,point-Vector3.UP*6,1))
-		if not hit or hit.normal.y<0.99:
+		if not hit or hit.normal.y<0.99 or hit.collider.is_in_group("cave_boundary"):
 			continue
 		var rear: Vector3 = (point-player.position).normalized()
 		query.transform = Transform3D(Basis.looking_at(-rear),hit.position+Vector3.UP*(0.975*k+0.04)+rear*0.16*k)

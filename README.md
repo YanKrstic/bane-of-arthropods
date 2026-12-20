@@ -1,6 +1,6 @@
 # Bane of Arthropods
 
-A 3D combat and procedural locomotion lab. Spiders die only when you sever the waist or remove all eight legs. Steer a sword through an articulated spider's legs, then watch how its gait and route change. The arena starts empty. Press **G** for a spider or **F** for a centipede. Cutting a long centipede in half can leave you fighting two.
+A low-poly dark fantasy combat game with an open test arena and a torchlit cavern. Play a scarred prisoner in an iron helm. Press **C** to switch maps. Spiders die only when you sever the waist or remove all eight legs. Steer a sword through an articulated spider's legs, then watch how its gait and route change. The arena starts empty. Press **G** for a spider or **F** for a centipede. Cutting a long centipede in half can leave you fighting two.
 
 ## Run on Linux
 
@@ -8,10 +8,11 @@ Use **Godot 4.6.1 standard** (GDScript, Forward+, Jolt), the tested version. No 
 
 ```bash
 export GODOT=../../Godot_v4.6.1-stable_linux.x86_64
+"$GODOT" --headless --import
 "$GODOT" --path .
 ```
 
-If installed on PATH, use `export GODOT=godot`. The arena and models are assembled at runtime, so the editor viewport initially looks empty.
+If installed on PATH, use `export GODOT=godot`. Import once on a fresh checkout and after regenerating the GLB. The level and actors are assembled at runtime, so the main scene initially looks empty in the editor.
 
 ## Controls
 
@@ -27,11 +28,29 @@ If installed on PATH, use `export GODOT=godot`. The arena and models are assembl
 | G | Request a spider near the preferred seven-metre radius |
 | F | Spawn a centipede on a clear stretch of terrain |
 | F3 | Toggle the live inspection overlay |
-| R | Reload the arena at any time, including after death |
+| C | Switch between the test arena and cavern, starting a fresh encounter |
+| R | Restart the current map at any time, including after death |
 
 The cursor stays visible. During combat its position on the plane at sword height sets angle and extension independently. Change aim during the descent, combine directions, or reverse mid-swing. Hits come from actual blade travel. The guard, the return movement and a stationary blade are harmless.
 
 Inside the ±78° arc, only the sword turns. A flick outside the arc turns the body at up to 720°/s until the cursor is within reach, even after the mouse stops. Reverse to cancel the remaining turn and keep the new facing. Moving radially past full extension has no steering effect.
+
+## The cavern
+
+The first map is the original test arena. **C** loads a vaulted stone chamber with an open fighting ring. From the center, hold **W+D** to climb eight steps up to the gallery. Lure creatures over the two broad rock faces to either side or head toward the broken ground opposite the stairs. Look for the front of a centipede climbing while its tail is still planted below. Hold **S+A** from the ring to follow the uneven ground through the opening opposite the steps. Two braziers mark the entrance to a continuous second chamber with about 2.3 times the first chamber's footprint. The open center and broad climbable ledges leave room for larger fights. Only thrown fire creates burning ground.
+
+`main.gd` loads either `arena/arena.tscn` or `cave/cavern.tscn` into the same gameplay scene. Only the map choice survives a reload. Health, enemies, debris, occupancy, bottles, fire and stains reset. The cavern uses seeded stone meshes, shared terrain shading, static triangle collision and instanced gravel. Three lane markers help fit long centipedes when the usual radial search fails. Occupied corridors can still reject a spawn.
+
+## Prisoner asset workflow
+
+The exported GLB is included. Blender is only needed for rebuilding the asset. Run from the project root with Blender 5.3.1 and the Godot path set above. The generator overwrites both the editable scene and the game asset. Keep any manual Blender edits in a separate copy.
+
+```bash
+blender --background --factory-startup --python-exit-code 1 --python art/source/prisoner.py
+"$GODOT" --headless --import
+```
+
+`art/source/prisoner.blend` contains the armature, weighted body, scar ribbons, cloth and metalwork. `art/source/.gdignore` keeps Godot from importing it twice. `art/characters/prisoner.glb` carries two skinned meshes and 16 bones. `player/rig.gd` drives breathing, gait, torso and free arm procedurally. The imported rig and collision capsule are 22% larger than the source measurements. The arm bends to the final grip after contact resistance, keeping the blade at 1.61 m and the horizontal strike plane at 1.05 m. Player → Fill Energy adjusts a soft light restricted to the prisoner. Flames and smoke follow the torso. Burns still cost health and leave the player's materials intact.
 
 ## Experiments
 
@@ -112,9 +131,12 @@ Set part defaults and light counts before running. A new enemy can register mesh
 GODOT="$GODOT" bash tests/run.sh
 "$GODOT" --audio-driver Dummy --fixed-fps 60 --script tests/view.gd --quit-after 80
 "$GODOT" --audio-driver Dummy --fixed-fps 60 --script tests/fire_view.gd --quit-after 80
+"$GODOT" --audio-driver Dummy --fixed-fps 60 --script tests/pose_view.gd --quit-after 100
+"$GODOT" --audio-driver Dummy --fixed-fps 60 --script tests/cave_view.gd --quit-after 100
+"$GODOT" --audio-driver Dummy --fixed-fps 60 --script tests/hollow_view.gd --quit-after 100
 ```
 
-The first command runs 41 headless suites with synthetic inputs and fixed routes. Centipede checks cover F spawning, terrain and gait, repeated splits and same-sweep transfer, cursor hits on a distant tail, independent attacks, reset and a 48-cell mixed encounter. Three additional checks exercise spring propagation, head regrowth and interruption, debris settling and world-space droplets. Bite, stain and occupancy checks cover dodges, attack interruption, wall blocking, mixed crowds, split ownership, surface alignment, fading, recycling and lethal hits. The centipede bite and trace tests include point-blank and regenerated bites, diagonal cuts, debris transfer, pool limits and glancing terrain strikes. Five fire suites exercise throws and wall hits, localized ignition, contact occlusion, char, burn damage and restart, panic, thermal failures and a mixed crowd. The last two commands require a display and write normal and F3 frames to `/tmp/bane-{false,true}.png` and `/tmp/bane-fire-{false,true}.png`. These checks do not measure subjective mouse feel or sustained graphical frame rate.
+The first command runs 46 headless suites with synthetic inputs and fixed routes. The rig check samples 424 grip poses and compares the rendered blade endpoints to the sweep during movement. Map tests cover C/R cleanup, mixed spawns, player stair ascent and eight original cave routes. The hollow test walks the player through the passage, checks spawns in four locations and runs both species through the opening in both directions and over a 2.1 m shelf. Centipede checks cover F spawning, terrain and gait, repeated splits and same-sweep transfer, cursor hits on a distant tail, independent attacks, reset and a 48-cell mixed encounter. Three additional checks exercise spring propagation, head regrowth and interruption, debris settling and world-space droplets. Bite, stain and occupancy checks cover dodges, attack interruption, wall blocking, mixed crowds, split ownership, surface alignment, fading, recycling and lethal hits. The centipede bite and trace tests include point-blank and regenerated bites, diagonal cuts, debris transfer, pool limits and glancing terrain strikes. Five fire suites exercise throws and wall hits, localized ignition, contact occlusion, char, burn damage and restart, panic, thermal failures and a mixed crowd. The five view scripts require a display. They write normal and F3 frames to `/tmp/bane-{false,true}.png` and `/tmp/bane-fire-{false,true}.png`, plus five poses in `/tmp/prisoner-0.png` through `-4.png` and five gameplay frames in `/tmp/cave-0.png` through `-4.png`. The hollow review writes `/tmp/hollow-0.png` through `-4.png` and `/tmp/hollow-map.png`. These checks do not measure subjective mouse feel or sustained graphical frame rate.
 
 ## Limits
 
@@ -122,4 +144,4 @@ Bottles collide with terrain. Creatures ignite from exposure to the fire. Heatin
 
 Centipedes spawn on straight, flat corridors. Their heads record turns and surface transitions. Followers sample the same path at fixed chord distances. Tight turns can briefly accelerate trailing cells. Occupancy checks cover each cell, including nonadjacent links on the same chain. Crowded chains may pause while a route clears. Claws and legs may clip steep corners. Each dead cell shares the spider cleanup limit and uses a convex shell plus two lower-leg capsules.
 
-The surface controller targets static arena geometry. It uses local probes and short detours, so narrow ledges, complex corners or a moving target doubling back can cause hesitation or a repeat climb. There is no ceiling gait or global path planner. Feet can briefly tuck, stretch or clip during abrupt transitions. Body proxies approximate shells and cells. Legs may overlap and sharp turns or recoil can briefly bring bodies into contact. The blade and screen-space effects can visually cross scenery. Terrain rays still block damage. The one-handed solver and compliant living legs use analytical poses. The sweep refines capsule entries within short sampled intervals. Very shallow grazes can be missed. Resistance slows the driven pose and yields to sustained pressure. The player can still walk through a contact. These are gameplay approximations. Retreat and circling use local probes on gentle ground. A crowded launch can be abandoned during preparation. Detached legs use two collision capsules. Flattened convex shell proxies can sit slightly into the ground. Impact position and direction set the initial tumble. Debris collides with terrain only. Stains shrink near ledges. Attached marks sit on a single low-poly face and may cross a facet edge. Nearby splashes use body proximity and line of sight. Old marks are recycled at the configured limits. Pounces use a sampled ground corridor and avoid steep terrain or walls. The camera has no automatic occluder fading.
+The surface controller targets static arena geometry. It uses local probes and short detours, so narrow ledges, complex corners or a moving target doubling back can cause hesitation or a repeat climb. There is no ceiling gait or global path planner. Feet can briefly tuck, stretch or clip during abrupt transitions. Body proxies approximate shells and cells. Legs may overlap and sharp turns or recoil can briefly bring bodies into contact. The blade and screen-space effects can visually cross scenery. Terrain rays still block damage. The one-handed solver and compliant living legs use analytical poses. The sweep refines capsule entries within short sampled intervals. Very shallow grazes can be missed. Resistance slows the driven pose and yields to sustained pressure. The player can still walk through a contact. These are gameplay approximations. Retreat and circling use local probes on gentle ground. A crowded launch can be abandoned during preparation. Detached legs use two collision capsules. Flattened convex shell proxies can sit slightly into the ground. Impact position and direction set the initial tumble. Debris collides with terrain only. Stains shrink near ledges. Attached marks sit on a single low-poly face and may cross a facet edge. Nearby splashes use body proximity and line of sight. Old marks are recycled at the configured limits. Pounces use a sampled ground corridor and avoid steep terrain or walls. The test arena keeps its original visibility. In the cave, a dithered cutaway hides foreground stone around the player and up to seven nearby spider bodies or centipede heads. Tails and very crowded fights can still be partially obscured. The cutaway leaves solid collision intact. Small rubble and hanging spikes are decorative. The prisoner's stride follows speed without individual foot probes, so feet can clip steps and slide during sharp changes of direction.

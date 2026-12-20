@@ -4,7 +4,13 @@ const Forms = preload("res://forms.gd")
 const SLATE = Color("536780")
 const TOP = Color("80989d")
 
-func block(at: Vector3, size: Vector3, color := SLATE):
+func inside_map(p: Vector3, margin: float) -> bool:
+	return maxf(absf(p.x),absf(p.z))<=15.75-margin
+
+func pursuit(_origin: Vector3, target: Vector3) -> Vector3:
+	return target
+
+func block(at: Vector3, size: Vector3, color := SLATE) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.position = at
 	add_child(body)
@@ -12,6 +18,7 @@ func block(at: Vector3, size: Vector3, color := SLATE):
 	var shape := BoxShape3D.new()
 	shape.size = size
 	Forms.collider(body, shape, Vector3.ZERO)
+	return body
 
 func ramp(x: float, z: float, rise: float, run: float):
 	# Solid wedges keep side probes from finding empty space under a ramp.
@@ -45,14 +52,16 @@ func _ready():
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("d8e6ff")
 	env.ambient_light_energy = 0.53
-	$Camera.environment = env
+	var world := WorldEnvironment.new()
+	world.environment = env
+	add_child(world)
 	block(Vector3(0,-0.3,0), Vector3(32,0.6,32), Color("486560"))
 	for i in range(-14,15,2):
 		Forms.box(self, Vector3(i,0.003,0), Vector3(0.015,0.005,32), Color("648079"))
 		Forms.box(self, Vector3(0,0.003,i), Vector3(32,0.005,0.015), Color("648079"))
 	for side in [-1,1]:
-		block(Vector3(16*side,0.45,0),Vector3(0.4,0.9,32))
-		block(Vector3(0,0.45,16*side),Vector3(32,0.9,0.4))
+		block(Vector3(16*side,0.45,0),Vector3(0.4,0.9,32)).add_to_group("arena_boundary")
+		block(Vector3(0,0.45,16*side),Vector3(32,0.9,0.4)).add_to_group("arena_boundary")
 	block(Vector3(0,1,-11), Vector3(13,2,5))
 	ramp(-4,-5.5,2,6)
 	ramp(4,-6.75,2,3.5)

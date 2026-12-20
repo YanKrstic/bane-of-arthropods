@@ -69,12 +69,15 @@ var blade: Node3D
 var guard: Node3D
 
 func _ready():
-	upper = Forms.rod(self,0.145,Color("24b7c8"))
-	lower = Forms.rod(self,0.12,Color("263853"))
-	hand = Forms.orb(self,Vector3.ZERO,0.11,Color("ffcc77"))
-	blade = Forms.rod(self,0.077,Color("dcffff"),0.26)
+	# Solver markers are also available for the inspection and pose tests.
+	upper = Node3D.new()
+	lower = Node3D.new()
+	hand = Node3D.new()
+	for marker in [upper,lower,hand]:
+		add_child(marker)
+	blade = Forms.rod(self,0.077,Color("dfebee"),0.26)
 	handle = Forms.rod(self, 0.045, Color("633e29"), 1)
-	guard = Forms.rod(self,0.059,Color("ffc34d"),1)
+	guard = Forms.rod(self,0.059,Color("ba884d"),1)
 
 func grip(active: bool):
 	var player = get_parent()
@@ -125,7 +128,7 @@ func wrist_at(target: Vector2, elevation := 0.0) -> Vector3:
 	var drop := joint.y - attack_height
 	var yaw := target.x * 0.8 - 0.23 + 0.11 * target.x * target.x
 	var low := joint + direction(yaw) * sqrt(reach * reach - drop * drop) - Vector3.UP * drop
-	return low.lerp(Vector3(0.62, 1.42, -0.39), elevation / deg_to_rad(guard_degrees))
+	return low.lerp(Vector3(0.67, 1.66, -0.43), elevation / deg_to_rad(guard_degrees))
 
 func solve_arm(target: Vector2, elevation: float) -> Vector3:
 	shoulder = shoulder_at(target.x, elevation)
@@ -315,6 +318,7 @@ func _physics_process(dt: float):
 	var end := start + axis * blade_length
 	Forms.link(guard, start-crossbar, start+crossbar)
 	Forms.link(blade, start, end)
+	player.rig.update(player,self,dt)
 	for event in sweep.events:
 		if event.result in ["Sever","Kill","Split","Break"]:
 			get_tree().call_group("blood","blade_mark",blade,event.along)

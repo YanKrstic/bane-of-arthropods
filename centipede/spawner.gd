@@ -88,13 +88,25 @@ func spawn():
 	query.shape = box
 	query.collision_mask = 3
 	var spiders := get_tree().get_nodes_in_group("spiders")
-	for i in 180:
+	# Tight maps can suggest long, level corridors along a marker's X axis.
+	# These candidates still have to pass every clearance and support test.
+	var lanes := get_tree().get_nodes_in_group("spawn_lane")
+	for i in 180+lanes.size():
 		var radial := Vector3.RIGHT.rotated(Vector3.UP,angle+i*2.4)
 		var rear := radial.rotated(Vector3.UP,randf_range(-1.25,1.25))
 		var at: Vector3 = player.position+radial*spawn_distance
 		# Long bodies can use a tangential corridor across the ring.
 		# Also try the arena's axis-aligned lanes when the ring is crowded.
-		if i>=24:
+		if i>=180:
+			var lane = lanes[i-180]
+			rear = lane.global_basis.x.normalized()*(1 if angle<PI else -1)
+			if lane.global_position.distance_to(player.position)>17:
+				continue
+			at = lane.global_position-rear*length*0.5
+			if player.global_position.distance_to(Geometry3D.get_closest_point_to_segment(
+					player.global_position,at,at+rear*length))<3.0:
+				continue
+		elif i>=24:
 			var side := floori(i/2.0)%4
 			radial = Vector3.BACK.rotated(Vector3.UP,side*PI/2)
 			rear = radial.cross(Vector3.UP)*(1 if i%2 else -1)
@@ -102,12 +114,12 @@ func spawn():
 			var shift := 0.0 if i<32 else randf_range(-8,8)
 			at = player.position+radial*distance+rear*(shift-length*0.5)
 		var tail := at+rear*length
-		if maxf(absf(at.x),absf(at.z))>14.45:
+		if not get_parent().level.inside_map(at,1.3):
 			continue
-		if maxf(absf(tail.x),absf(tail.z))>14.45:
+		if not get_parent().level.inside_map(tail,1.3):
 			continue
 		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(at+Vector3.UP*6,at-Vector3.UP*6,1))
-		if not hit or hit.normal.y<0.99:
+		if not hit or hit.normal.y<0.99 or hit.collider.is_in_group("cave_boundary"):
 			continue
 		at = hit.position
 		tail = at+rear*length

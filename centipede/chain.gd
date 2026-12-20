@@ -48,7 +48,7 @@ func heading(target: Vector3, ds: float) -> Vector3:
 	var front: Vector3 = trail[0].f.slide(Vector3.UP).normalized()
 	var desired: Vector3 = occupancy.steer(self,target.normalized(),pace,Vector3.UP,true).slide(Vector3.UP).normalized()
 	if detour_time>0:
-		desired = detour.normalized()
+		desired = detour.slide(Vector3.UP).normalized()
 	if desired.is_zero_approx():
 		desired = front
 	var angle := front.signed_angle_to(desired,Vector3.UP)
@@ -68,6 +68,17 @@ func heading(target: Vector3, ds: float) -> Vector3:
 func advance(space, desired: Vector3, distance: float, dt: float, locked := false):
 	detour_time = maxf(0,detour_time-dt)
 	var frame: Dictionary = trail[0]
+	# Begin the turn before reaching a non-climbable cave rim. A long
+	# articulated body cannot turn on the spot after a failed step.
+	if not locked and frame.mode=="Floor" and detour_time<=0 and get_tree().has_group("cave_boundary"):
+		var eye: Vector3 = frame.p+Vector3.UP*Surface.BEND
+		var wall := Surface.ray(space,eye,eye+frame.f*3.25)
+		if wall and wall.collider.is_in_group("cave_boundary"):
+			var tangent: Vector3 = wall.normal.cross(Vector3.UP).normalized()
+			if tangent.dot(desired)<0:
+				tangent = -tangent
+			detour = tangent+wall.normal*0.65
+			detour_time = 0.64
 	var aim: Vector3 = heading(desired,distance) if frame.mode=="Floor" else frame.f
 	if locked:
 		aim = desired

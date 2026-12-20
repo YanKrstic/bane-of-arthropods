@@ -16,6 +16,7 @@ var incoming := 0.0
 var spark := false
 var remaining := 0.0
 var damage := 0.0
+var can_char := true
 var charred := 0.0
 var spent := false
 var radius: float
@@ -48,8 +49,8 @@ func sync(player):
 	a = pose.origin
 	b = a
 	if actor()==player:
-		a = player.position+Vector3.UP*0.32
-		b = player.position+Vector3.UP*1.53
+		a = player.position+player.AXIS_BOTTOM
+		b = player.position+player.AXIS_TOP
 	elif rod and mesh.visible:
 		a -= pose.basis.y*0.46
 		b += pose.basis.y*0.46
@@ -68,7 +69,8 @@ func integrate(dt: float) -> bool:
 	if remaining>0:
 		remaining = maxf(0,remaining-dt)
 		damage += damage_rate*dt
-		charred = minf(1.0,charred+dt/duration)
+		if can_char:
+			charred = minf(1.0,charred+dt/duration)
 		if remaining==0:
 			spent = true
 			heat = 0

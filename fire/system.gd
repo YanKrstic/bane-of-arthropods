@@ -52,7 +52,8 @@ func _ready():
 	process_physics_priority = 5
 	add_child(effects)
 	effects.setup(self)
-	player_part = register(player.torso,player.torso,0.32)
+	player_part = register(player.torso,player.rig.model,player.BODY_RADIUS)
+	player_part.can_char = false
 	player_part.duration = player_duration
 
 func register(mesh: MeshInstance3D, mount: Node3D, size: float, durability := INF, failure := Callable()):
@@ -78,7 +79,7 @@ func launch(space, mouse: Vector2):
 	var hit := Patch.ray(space,eye,eye+camera.project_ray_normal(mouse)*100)
 	if not hit:
 		return
-	var start: Vector3 = player.position+Vector3.UP*1.48
+	var start: Vector3 = player.position+Vector3.UP*1.48*player.BODY_SCALE
 	var offset: Vector3 = (hit.position-start).slide(Vector3.UP)
 	var target: Vector3 = hit.position
 	if offset.length()>throw_range:

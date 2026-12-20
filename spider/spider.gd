@@ -290,8 +290,9 @@ func _physics_process(dt):
 	if mouth.opening>0:
 		mouth.pose(0)
 	var offset := (player.position-anchor).slide(Vector3.UP)
-	var wish := offset.normalized()
-	if offset.length()<0.32+1.13*size_factor and absf(player.position.y-anchor.y)<0.7:
+	var goal: Vector3 = player.get_parent().level.pursuit(anchor,player.position)
+	var wish := (goal-anchor).slide(Vector3.UP).normalized()
+	if offset.length()<player.BODY_RADIUS+1.13*size_factor and absf(player.position.y-anchor.y)<0.7:
 		wish = Vector3.ZERO
 	if behavior.state!="Pursuit":
 		wish = behavior.steer(self,offset)
@@ -303,9 +304,9 @@ func _physics_process(dt):
 		wish = reaction.heading
 	wish = occupancy.steer(self,wish,pace*mobility(),up)
 	# Keep bodies outside the player even when crowded from behind.
-	if offset.length()<0.32+0.93*size_factor and absf(player.position.y-anchor.y)<0.7:
+	if offset.length()<player.BODY_RADIUS+0.93*size_factor and absf(player.position.y-anchor.y)<0.7:
 		var toward := offset.normalized()
-		var repel := minf(1,(0.32+0.93*size_factor-offset.length())*6)
+		var repel := minf(1,(player.BODY_RADIUS+0.93*size_factor-offset.length())*6)
 		wish = wish.slide(toward)+toward*minf(-repel,wish.dot(toward))
 	if behavior.state=="Stagger":
 		wish = Vector3.ZERO
@@ -326,8 +327,13 @@ func ray(a: Vector3, b: Vector3) -> Dictionary:
 
 func align_body(dt: float):
 	var forward := motion.slide(up)
-	if behavior.state in ["Retreat","Circle"]:
-		forward = (player.position-anchor).slide(up)
+	# At bite range, a small separation correction is a backward step.
+	# Keep the mouth pointed at the target during this correction.
+	var toward := (player.position-anchor).slide(up)
+	var backing: bool = behavior.grounded(self) and not reaction.panic and forward.dot(toward)<0 \
+		and toward.length()<player.BODY_RADIUS+0.93*size_factor
+	if backing or behavior.state in ["Retreat","Circle"]:
+		forward = toward
 	if forward.length()<0.1:
 		forward = (-basis.z).slide(up)
 	if forward.length()>0.01:

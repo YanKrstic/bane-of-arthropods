@@ -1,5 +1,9 @@
 extends RefCounted
 
+# The axis of a tiny rotation can underflow on almost level triangles.
+static func blend(a: Vector3, b: Vector3, t: float) -> Vector3:
+	return a.lerp(b,t) if a.dot(b)>0.9995 else a.slerp(b,t)
+
 # Find the next point one chord behind the leader on the recorded route.
 # A single monotone walk covers the whole chain, even on tight turns.
 static func follow(cells: Array, trail: Array, spacing: float, trim := true):
@@ -18,8 +22,8 @@ static func follow(cells: Array, trail: Array, spacing: float, trim := true):
 		var t := clampf(dist/maxf(0.00001,d.length()),0,1)
 		var frame: Dictionary = (a if t<0.5 else b).duplicate()
 		frame.p = a.p.lerp(b.p,t)
-		frame.n = a.n.slerp(b.n,t).normalized()
-		frame.f = a.f.slerp(b.f,t).slide(frame.n).normalized()
+		frame.n = blend(a.n,b.n,t).normalized()
+		frame.f = blend(a.f,b.f,t).slide(frame.n).normalized()
 		if a.mode==b.mode and a.has("angle"):
 			frame.angle = lerpf(a.angle,b.angle,t)
 		cells[i].sample = frame

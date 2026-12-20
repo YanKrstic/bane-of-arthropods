@@ -1,6 +1,13 @@
 extends CharacterBody3D
 
 const Forms = preload("res://forms.gd")
+# Uniform visual scale. The player root and sword stay in world metres.
+const BODY_SCALE := 1.22
+const BODY_RADIUS := 0.32*BODY_SCALE
+const BODY_HEIGHT := 1.85*BODY_SCALE
+const AXIS_BOTTOM := Vector3.UP*BODY_RADIUS
+const AXIS_TOP := Vector3.UP*(BODY_HEIGHT-BODY_RADIUS)
+@export_range(0,3,0.05) var fill_energy := 1.25
 @export var free_speed := 5.6
 @export var combat_speed := 4.5
 @export_range(30, 1080) var overflow_degrees_per_second := 720.0
@@ -8,12 +15,11 @@ const Forms = preload("res://forms.gd")
 @export_range(0.1, 5) var overflow_margin_degrees := 1.25
 @export var acceleration := 28.0
 @onready var camera := $"../Camera" as Camera3D
-var legs: Array[Node3D] = []
+var rig
 @export var max_health := 100
 @onready var health := max_health
 var torso: MeshInstance3D
 var hurt := 0.0
-var phase := 0.0
 var in_combat := false
 var reference_yaw := 0.0
 var overflow := 0.0
@@ -48,16 +54,11 @@ func _ready():
 	collision_layer = 2
 	floor_snap_length = 0.38
 	var capsule := CapsuleShape3D.new()
-	capsule.radius = 0.32
-	capsule.height = 1.85
-	Forms.collider(self,capsule,Vector3.UP*0.925)
-	torso = Forms.box(self,Vector3.UP*1.08,Vector3(0.65,0.77,0.43),Color("24b7c8"))
-	Forms.box(self,Vector3.UP*1.69,Vector3(0.48,0.49,0.48),Color("fff3cb"))
-	Forms.box(self,Vector3(0,1.7,-0.24),Vector3(0.42,0.15,0.08),Color("14263a"))
-	Forms.box(self,Vector3(0,1.42,0),Vector3(0.75,0.15,0.54),Color("ffb434"))
-	Forms.box(self,Vector3(-0.43,1.08,-0.07),Vector3(0.2,0.69,0.22),Color("263853"))
-	for side in [-1,1]:
-		legs.append(Forms.box(self,Vector3(0.18*side,0.37,0),Vector3(0.27,0.74,0.32),Color("18283e")))
+	capsule.radius = BODY_RADIUS
+	capsule.height = BODY_HEIGHT
+	Forms.collider(self,capsule,Vector3.UP*(BODY_HEIGHT*0.5))
+	rig = preload("res://player/rig.gd").new(self)
+	torso = rig.skin
 
 func _physics_process(dt):
 	hurt = maxf(0,hurt-dt)
@@ -82,15 +83,12 @@ func _physics_process(dt):
 			if offset.length() > 0.08:
 				rotation.y = lerp_angle(rotation.y,atan2(-offset.x,-offset.z),1-exp(-22*dt))
 		reference_yaw = rotation.y
-	phase += flat.length()*dt*3
-	legs[0].rotation.x = sin(phase)*flat.length()*0.11
-	legs[1].rotation.x = -legs[0].rotation.x
 
 func bite(amount: int, contact := Vector3.INF, direction := Vector3.UP):
 	if health<=0 or amount<=0:
 		return
 	var blood = $"../Blood"
-	var point: Vector3 = contact if contact.is_finite() else position+Vector3.UP
+	var point: Vector3 = contact if contact.is_finite() else position+Vector3.UP*BODY_SCALE
 	blood.burst(point,direction.normalized()*clampi(amount,6,24),false,blood.player_color)
 	take_damage(amount)
 

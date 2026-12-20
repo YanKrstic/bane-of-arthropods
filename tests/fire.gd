@@ -41,6 +41,7 @@ func run():
 	var wall = fire.patches.back()
 	assert(absf(wall.center.x+2.9)<0.01 and wall.normal.x>0.95 and wall.samples.size()>10)
 	fire.patches.clear()
+	var original: Color = player.torso.material_override.albedo_color
 	for i in 3:
 		fire.ignite_area(Vector3.ZERO)
 	await settle(23)
@@ -53,6 +54,8 @@ func run():
 	await settle(165)
 	print("health ",player.health)
 	assert(player.health==84 and fire.player_part.remaining==0)
+	assert(fire.player_part.charred==0 and not player.torso.has_meta("charred"))
+	assert(player.torso.material_override.albedo_color==original)
 	assert(fire.effects.scorch.marks.any(func(m): return m!=null))
 	fire.effects.scorch.age(20)
 	assert(fire.effects.scorch.marks.all(func(m): return m==null))

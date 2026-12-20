@@ -36,12 +36,12 @@ func sweep(s, before: Array) -> bool:
 		return false
 	var after := tips()
 	for i in 2:
-		var pair := Geometry3D.get_closest_points_between_segments(before[i],after[i],p+Vector3.UP*0.32,p+Vector3.UP*1.53)
-		if pair[0].distance_to(pair[1])>0.32+0.065*scale:
+		var pair := Geometry3D.get_closest_points_between_segments(before[i],after[i],p+s.player.AXIS_BOTTOM,p+s.player.AXIS_TOP)
+		if pair[0].distance_to(pair[1])>s.player.BODY_RADIUS+0.065*scale:
 			continue
 		if s.ray(face,pair[0]) or s.ray(pair[0],pair[1]) or s.occupancy.blocked(s,face,pair[1],0,false):
 			continue
-		var point: Vector3 = pair[1]+(pair[0]-pair[1]).normalized()*0.32
+		var point: Vector3 = pair[1]+(pair[0]-pair[1]).normalized()*s.player.BODY_RADIUS
 		s.player.bite(s.light_damage,point,after[i]-before[i])
 		return true
 	return false

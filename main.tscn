@@ -1,6 +1,6 @@
 [gd_scene format=3 uid="uid://cjfphrill1cww"]
 
-[ext_resource type="Script" uid="uid://vmpvxrsj1nah" path="res://arena/arena.gd" id="1"]
+[ext_resource type="Script" path="res://main.gd" id="1"]
 [ext_resource type="Script" uid="uid://cp8dlddp3y5yp" path="res://player/player.gd" id="2"]
 [ext_resource type="Script" uid="uid://0oixhfmylybj" path="res://player/camera.gd" id="3"]
 [ext_resource type="Script" uid="uid://bya5j6ujyo86n" path="res://player/sword.gd" id="4"]

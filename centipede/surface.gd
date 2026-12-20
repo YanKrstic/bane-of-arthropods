@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Trail = preload("res://centipede/trail.gd")
 const UP := Vector3.UP
 const BEND := 0.54
 
@@ -50,7 +51,9 @@ static func step(space, old: Dictionary, dir: Vector3, ds: float, h: float) -> D
 		if side and side.normal.y<0.25:
 			face = side
 			break
-	if face and face.normal.y<0.25 and maxf(absf(face.position.x),absf(face.position.z))<15.6:
+	if face and face.collider.is_in_group("cave_boundary"):
+		return old
+	if face and face.normal.y<0.25 and not face.collider.is_in_group("arena_boundary"):
 		var wall: Vector3 = face.normal.slide(UP).normalized()
 		var gap: float = (p-face.position).dot(wall)-h
 		var approach := -dir.dot(wall)
@@ -73,7 +76,8 @@ static func step(space, old: Dictionary, dir: Vector3, ds: float, h: float) -> D
 				break
 	if support and support.normal.y>0.56:
 		next.y = move_toward(p.y,support.position.y+h,ds*0.95)
-		var n: Vector3 = old.n.slerp(support.normal,minf(1,ds*6)).normalized()
+		# Near-parallel triangle normals have no stable rotation axis.
+		var n: Vector3 = Trail.blend(old.n,support.normal,minf(1,ds*6)).normalized()
 		return floor_frame(next,n,dir)
 	var edge := ray(space,below-UP*0.28,base-UP*0.28-dir*0.14)
 	if not edge:

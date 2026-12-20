@@ -1,0 +1,16 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://cave/cavern.gd" id="1"]
+
+[node name="Cavern" type="Node3D"]
+script = ExtResource("1")
+
+[node name="SouthLane" type="Marker3D" parent="." groups=["spawn_lane"]]
+position = Vector3(0, 0, 3.55)
+
+[node name="GalleryLane" type="Marker3D" parent="." groups=["spawn_lane"]]
+position = Vector3(0, 2, -9.64)
+
+[node name="PassageLane" type="Marker3D" parent="." groups=["spawn_lane"]]
+position = Vector3(0, 0, 17.5)
+rotation = Vector3(0, 1.5707963, 0)

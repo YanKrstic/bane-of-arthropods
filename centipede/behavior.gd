@@ -131,7 +131,8 @@ func tick(c, space, dt: float):
 		direction = aim
 		pose(c,space,dt,0.1)
 		return
-	var desired := toward
+	var goal: Vector3 = c.player.get_parent().level.pursuit(head.position,c.player.position)
+	var desired: Vector3 = (goal-head.position).slide(Vector3.UP)
 	if state=="Orbit":
 		desired = aim.cross(Vector3.UP)*side+aim*clampf((distance-3.3)*0.82,-1.5,1.5)
 	elif state=="Withdraw":
@@ -139,7 +140,7 @@ func tick(c, space, dt: float):
 	elif distance<1.6 and (distance<=0.36 or head.sample.f.dot(aim)<0.5):
 		# Make room for another approach instead of orbiting at minimum radius.
 		begin("Withdraw",0.74)
-	if maxf(absf(head.position.x),absf(head.position.z))>13.2:
+	if c.get_tree().has_group("arena_boundary") and maxf(absf(head.position.x),absf(head.position.z))>13.2:
 		desired = -head.position
 	elif state=="Pursue" and cooldown>0 and distance<=cfg.bite_range:
 		pose(c,space,dt,0)
@@ -174,14 +175,14 @@ func tips(head) -> Array:
 func test_claws(c, space, before: Array, after: Array, damage: int):
 	var p: Vector3 = c.player.position
 	for i in 2:
-		var near := Geometry3D.get_closest_points_between_segments(before[i],after[i],p+Vector3.UP*0.32,p+Vector3.UP*1.53)
-		if near[0].distance_to(near[1])>0.39:
+		var near := Geometry3D.get_closest_points_between_segments(before[i],after[i],p+c.player.AXIS_BOTTOM,p+c.player.AXIS_TOP)
+		if near[0].distance_to(near[1])>c.player.BODY_RADIUS+0.07:
 			continue
 		if c.occupancy.blocked(c,c.cells[0].position,near[1],0,false):
 			continue
 		if Surface.ray(space,c.cells[0].position,near[0]) or Surface.ray(space,near[0],near[1]):
 			continue
 		landed = true
-		var point: Vector3 = near[1]+(near[0]-near[1]).normalized()*0.32
+		var point: Vector3 = near[1]+(near[0]-near[1]).normalized()*c.player.BODY_RADIUS
 		c.player.bite(damage,point,after[i]-before[i])
 		return

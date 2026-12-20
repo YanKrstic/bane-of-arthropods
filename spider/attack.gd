@@ -78,7 +78,7 @@ func prepare(s) -> bool:
 	origin = s.anchor
 	facing = offset.slide(Vector3.UP).normalized()
 	hit = false
-	if offset.slide(Vector3.UP).length()<=0.32+s.light_reach*s.size_factor and facing.dot(-s.basis.z)>0.78:
+	if offset.slide(Vector3.UP).length()<=s.player.BODY_RADIUS+s.light_reach*s.size_factor and facing.dot(-s.basis.z)>0.78:
 		begin("Bite wind-up",s.light_windup*timing)
 	else:
 		begin("Wind-up",s.windup_time*timing/strength)
@@ -107,6 +107,8 @@ func plan_launch(s) -> bool:
 	# Try adjacent points on the near side of the contact circle before
 	# giving up a crowded approach. Preflight the chosen line as usual.
 	var moving: bool = s.player.get_real_velocity().slide(Vector3.UP).length()>1
+	# Aim into the torso at the original stand-off. The wider capsule
+	# changes only the contact test during the committed flight.
 	var stop: float = 0.32+(s.contact_radius-(0.22 if moving else 0.055))*k
 	var lateral: float = s.player.get_real_velocity().slide(Vector3.UP).slide((s.player.position-origin).normalized()).length()
 	var extra: float = 0 if lunge else s.intercept_extension*clampf(lateral/4.0,0,1)
@@ -185,11 +187,11 @@ func flight(s, t: float, dt: float):
 	if not s.reaction.panic and not stopped and not hit and available(s) and (lunge or wide_support(s)):
 		var axis: Vector3 = s.player.position
 		var pair := Geometry3D.get_closest_points_between_segments(last,s.position,
-			axis+Vector3.UP*0.32,axis+Vector3.UP*1.53)
-		if pair[0].distance_to(pair[1]) <= 0.32+s.contact_radius*s.size_factor and not s.ray(pair[0],pair[1]) \
+			axis+s.player.AXIS_BOTTOM,axis+s.player.AXIS_TOP)
+		if pair[0].distance_to(pair[1]) <= s.player.BODY_RADIUS+s.contact_radius*s.size_factor and not s.ray(pair[0],pair[1]) \
 				and not s.occupancy.blocked(s,pair[0],pair[1],0,false):
 			hit = true
-			var point: Vector3 = pair[1]+(pair[0]-pair[1]).normalized()*0.32
+			var point: Vector3 = pair[1]+(pair[0]-pair[1]).normalized()*s.player.BODY_RADIUS
 			s.player.bite(s.bite_damage,point,s.motion)
 	if t>=1:
 		s.occupancy.release(s)
