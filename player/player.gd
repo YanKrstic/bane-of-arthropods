@@ -3,6 +3,8 @@ extends CharacterBody3D
 const Forms = preload("res://forms.gd")
 # Uniform visual scale. The player root and sword stay in world metres.
 const BODY_SCALE := 1.22
+# Shared tolerance on swept enemy contacts only. Keep physical size and attack aim independent.
+const CONTACT_SCALE := 1.23
 const BODY_RADIUS := 0.32*BODY_SCALE
 const BODY_HEIGHT := 1.85*BODY_SCALE
 const AXIS_BOTTOM := Vector3.UP*BODY_RADIUS

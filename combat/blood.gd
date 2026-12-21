@@ -15,6 +15,11 @@ const GRAVITY := Vector3.DOWN*9.8
 @export_range(0,512) var trace_limit := 192
 @export_range(0,1) var drip_chance := 0.35
 @export var blade_traces := true
+@export_group("Prisoner")
+@export_range(0,24) var player_stain_limit := 18
+@export_range(1,60) var player_stain_lifetime := 15.0
+@export_range(0.02,0.13) var player_stain_size := 0.059
+var player_marks := preload("res://combat/player_marks.gd").new()
 var traces := preload("res://combat/traces.gd").new()
 var stains := preload("res://combat/stains.gd").new()
 var drops := []
@@ -22,6 +27,7 @@ var rng := RandomNumberGenerator.new()
 
 func _ready():
 	add_to_group("blood")
+	player_marks.setup($"../Player".rig)
 	# Let the last hit finish spraying while gameplay is paused.
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(stains)
@@ -108,6 +114,7 @@ func drip(point: Vector3):
 		drops.append({"p":point,"v":Vector3.DOWN*0.42,"size":0.058,"life":1.32,"color":color})
 
 func _physics_process(dt):
+	player_marks.age(0.0 if get_tree().paused else dt)
 	traces.follow(0.0 if get_tree().paused else dt,self)
 	if not get_tree().paused:
 		stains.age(dt)
@@ -122,6 +129,11 @@ func _physics_process(dt):
 			continue
 		var next: Vector3 = drop.p+(drop.v+GRAVITY*(dt*0.5))*dt
 		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(drop.p,next,1))
+		# A droplet leaves a trace on its first skin contact and continues
+		# its existing terrain path. Clip the contact ray at the first wall.
+		if not drop.has("marked") and player_marks.sample_drop(drop.p,hit.position if hit else next,
+				drop.color,player_stain_size*drop.size/0.114,player_stain_lifetime,player_stain_limit):
+			drop.marked = true
 		if hit:
 			var scale_factor := clampf(drop.size/0.114,0.32,1.24)
 			stains.place(space,hit,drop.color,stain_size*scale_factor,stain_lifetime,rng,drop.v)

@@ -112,7 +112,7 @@ func update_pose(previous,space,dt: float,cycles: float):
 	position = sample.p+sample.n*lift+recoil
 	velocity = (position-before)/dt
 	var facing: Vector3 = sample.f if aim.is_zero_approx() else aim
-	rest_basis = rest_basis.slerp(Basis.looking_at(facing,sample.n),minf(1,dt*18))
+	rest_basis = rest_basis.slerp(Basis.looking_at(facing,sample.n),minf(1,dt*(25 if head else 18)))
 	basis = rest_basis
 	if tilt.length_squared()>0.000001:
 		basis = rest_basis.rotated(tilt.normalized(),tilt.length())

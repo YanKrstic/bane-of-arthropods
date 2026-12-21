@@ -37,7 +37,7 @@ func sweep(s, before: Array) -> bool:
 	var after := tips()
 	for i in 2:
 		var pair := Geometry3D.get_closest_points_between_segments(before[i],after[i],p+s.player.AXIS_BOTTOM,p+s.player.AXIS_TOP)
-		if pair[0].distance_to(pair[1])>s.player.BODY_RADIUS+0.065*scale:
+		if pair[0].distance_to(pair[1])>(s.player.BODY_RADIUS+0.065*scale)*s.player.CONTACT_SCALE:
 			continue
 		if s.ray(face,pair[0]) or s.ray(pair[0],pair[1]) or s.occupancy.blocked(s,face,pair[1],0,false):
 			continue

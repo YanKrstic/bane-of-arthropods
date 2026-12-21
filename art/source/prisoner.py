@@ -4,7 +4,6 @@ from math import sin, cos, tau
 import random
 import bpy
 from mathutils import Vector
-from mathutils.bvhtree import BVHTree
 
 ROOT = Path(__file__).resolve().parents[2]
 random.seed(13)
@@ -28,8 +27,6 @@ def material(name, rgb, metal=0, rough=.78):
     return m
 
 skin = material("Ochre skin", "b77958")
-scar = material("Scar tissue", "e8ac83")
-slash = material("Old wounds", "7d3830")
 rag = material("Sackcloth", "654438")
 seam = material("Worn weave", "885a40")
 hide = material("Rawhide", "392a27")
@@ -135,6 +132,10 @@ flesh, kit = Model(), Model()
 hip, spine, chest, helmet = "Pelvis","Spine","Chest","Helm"
 # Rib cage, trapezius and an asymmetric muscle plane along the sternum.
 def torso(p,row,i,a):
+    if 1 <= row <= 7:
+        factor = .04 if row == 1 else .12
+        p.x *= 1+factor
+        p.z *= 1+factor*.8
     if row in [4,5,6] and cos(a)>.5:
         p.z -= (.016 if i else -.007)
     if row==6:
@@ -159,8 +160,8 @@ for side,sign in [('L',-1),('R',1)]:
         (.714,.061,.065,0,l),(.835,.082,.084,-.007,l),(.914,.072,.068,0,l),
         (.962,.067,.071,.009,blend(u,l,.5)),(1.026,.066,.07,0,u),
         (1.145,.087,.097,-.009,u),(1.265,.083,.092,.003,u),
-        (1.338,.106,.118,0,u),(1.411,.111,.12,0,blend(u,chest,.2)),
-        (1.465,.083,.093,0,blend(u,chest,.42)),(1.49,.046,.056,0,blend(u,chest,.52))],skin,10)
+        (1.338,.111,.121,0,u),(1.411,.119,.125,0,blend(u,chest,.2)),
+        (1.468,.091,.099,0,blend(u,chest,.42)),(1.493,.049,.06,0,blend(u,chest,.52))],skin,10)
     flesh.bulb(x,.542,.012,.069,.096,.072,g,skin)
     for j in range(4):
         flesh.bulb(x,.485+j*.034,-.039,.062,.022,.045,g,skin,6)
@@ -235,36 +236,31 @@ for y,w,d in [(1.59,.013,.21),(1.73,.018,.229),(1.81,.019,.221),(1.90,.014,.135)
 for y,z,h,d in [(1.55,-.211,1.72,-.23),(1.72,-.23,1.81,-.226),(1.81,-.226,1.902,-.131),(1.902,-.131,1.944,0)]:
     plate([(-.014,y,z),(.014,y,z),(.014,h,d),(-.014,h,d)],iron)
 # Two-sided details, regardless of side of the mirrored helmet.
-for m in [dark,edge,iron,scar,slash]:
+for m in [dark,edge,iron]:
     m.use_backface_culling = False
 
-# Cut tapered scar ribbons into the faceted silhouette with the same
-# deformation weights as their underlying vertices.
-tree = BVHTree.FromPolygons(flesh.v,flesh.faces)
+# Paint a packed diffuse map. Front and back use separate halves. Side
+# faces outside the marked area share a plain swatch, with no extra mesh.
+size = 512
+base = [c/255 for c in bytes.fromhex("b77958")]+[1.0]
+ink = [c/255 for c in bytes.fromhex("913f40")]+[1.0]
+pixels = base*(size*size)
+
+def uv(x,y,back):
+    return (.5+x, (y-1.0)*.88 + (.5 if back else 0))
+
 def wound(start,end,back=False):
-    dz = 1 if back else -1
-    for width,offset,mat in [(.010,.003,slash),(.004,.005,scar)]:
-        last = None
-        for i in range(15):
-            t = i/14
-            x = start[0]+(end[0]-start[0])*t
-            y = start[1]+(end[1]-start[1])*t + .004*sin(t*22)
-            pair = []
-            for side in [-1,1]:
-                p,_,face,_ = tree.ray_cast((x,y+side*width*(.08+sin(t*3.14159)),dz),(0,0,-dz))
-                if p is None:
-                    continue
-                weights = {}
-                corners = flesh.faces[face]
-                factors = [1/max(.0001,(flesh.v[j]-p).length_squared) for j in corners]
-                for j,factor in zip(corners,factors):
-                    for b,w in flesh.w[j].items():
-                        weights[b] = weights.get(b,0)+w*factor/sum(factors)
-                p.z += offset*dz
-                pair.append(kit.vert(p,weights))
-            if len(pair)==2 and last:
-                kit.face(last+pair[::-1],mat)
-            last = pair if len(pair)==2 else None
+    for step in range(257):
+        t = step/256
+        x = start[0]+(end[0]-start[0])*t
+        y = start[1]+(end[1]-start[1])*t + .002*sin(t*16)
+        u,v = uv(x,y,back)
+        width = .4+2.3*sin(t*3.14159)**.6
+        for row in range(int(v*size)-3,int(v*size)+4):
+            for col in range(int(u*size)-3,int(u*size)+4):
+                if (col+.5-u*size)**2+(row+.5-v*size)**2<width**2:
+                    index = (row*size+col)*4
+                    pixels[index:index+4] = ink
 
 wound((-.181,1.418),(.09,1.229))
 wound((-.157,1.38),(-.022,1.274))
@@ -275,7 +271,22 @@ wound((-.185,1.41),(-.084,1.32),True)
 for side in [-1,1]:
     wound((side*.245,1.29),(side*.354,1.18))
     wound((side*.239,1.175),(side*.346,1.281),True)
-flesh.export("Flesh")
+body = flesh.export("Flesh")
+mesh = body.data
+layer = mesh.uv_layers.new(name="Skin")
+for poly in mesh.polygons:
+    for corner in poly.loop_indices:
+        x,y,z = flesh.v[mesh.loops[corner].vertex_index]
+        layer.data[corner].uv = uv(x,y,poly.normal.y>0) if (
+            abs(poly.normal.y)>.22 and 1.055<poly.center.z<1.46) else (.02,.02)
+paint = bpy.data.images.new("Healed scars",width=size,height=size)
+paint.pixels.foreach_set(pixels)
+paint.update()
+paint.pack()
+node = skin.node_tree.nodes.new("ShaderNodeTexImage")
+node.image = paint
+node.location = (-450,300)
+skin.node_tree.links.new(node.outputs["Color"],skin.node_tree.nodes.get("Principled BSDF").inputs["Base Color"])
 kit.export("Raiment")
 bpy.ops.wm.save_as_mainfile(filepath=str(ROOT/"art/source/prisoner.blend"))
 bpy.ops.export_scene.gltf(filepath=str(ROOT/"art/characters/prisoner.glb"),

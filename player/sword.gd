@@ -61,6 +61,7 @@ var rate := Vector2.ZERO
 var previous := []
 var cursor_world: Vector3
 var last_mouse: Vector2
+var viewport_changed := false
 var manipulated := false
 var upper: Node3D
 var lower: Node3D
@@ -69,6 +70,7 @@ var blade: Node3D
 var guard: Node3D
 
 func _ready():
+	get_viewport().size_changed.connect(func(): viewport_changed = true)
 	# Solver markers are also available for the inspection and pose tests.
 	upper = Node3D.new()
 	lower = Node3D.new()
@@ -300,6 +302,12 @@ func resolve_motion(old_pose: Vector2, old_pitch: float, dt: float, fresh_input:
 
 func _physics_process(dt: float):
 	var player = get_parent()
+	# Changing the window can move the cursor in viewport space without a drag.
+	if viewport_changed:
+		viewport_changed = false
+		last_mouse = get_viewport().get_mouse_position()
+		manipulated = false
+		player.pending_turn = 0
 	var fresh_input := last_mouse != get_viewport().get_mouse_position()
 	update_target(player.camera, player.in_combat, dt)
 	var old_pose := pose

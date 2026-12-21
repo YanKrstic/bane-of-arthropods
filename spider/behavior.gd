@@ -30,7 +30,7 @@ func hurt(s, force: float, lost_leg: bool):
 	var heavy := shock>lerpf(9,16,s.aggression)
 	if lost_leg or (heavy and guard_time<=0):
 		withdraw = withdraw or randf()<s.retreat_chance
-	var interrupted: bool = s.attack.state in ["Wind-up","Bite wind-up","Bite"] and not s.attack.available(s)
+	var interrupted: bool = s.attack.state=="Wind-up" and not s.attack.available(s)
 	if not (interrupted or withdraw or (guard_time<=0 and heavy)):
 		return
 	if s.attack.state in ["Pounce","Landing","Recovery","Bite recovery"]:

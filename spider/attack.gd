@@ -57,28 +57,44 @@ func target(s) -> Vector3:
 		lead = clampf((distance-0.56)/speed(s)+s.windup_time*s.commitment,0,s.prediction_time)
 	return base+velocity*lead
 
+func resting_state(s) -> String:
+	if s.legs.size()==1:
+		return "Incapacitated"
+	return "Crawl" if s.legs.size()==2 else "Pursuit"
+
+func biting() -> bool:
+	return state in ["Bite wind-up","Bite","Bite recovery"]
+
 func prepare(s) -> bool:
-	if s.cooldown > 0 or not available(s) or s.state != "Pursuit":
+	if s.cooldown>0 or s.legs.is_empty() or s.state not in ["Pursuit","Down"]:
 		return false
-	if s.up.y < 0.96 or s.traversal.turning or not s.traversal.wall.is_zero_approx():
+	if s.up.y<0.96 or s.traversal.turning or not s.traversal.wall.is_zero_approx():
 		return false
-	var offset: Vector3 = s.player.position - s.anchor
-	assess(s)
-	if absf(offset.y)>0.48*s.size_factor or offset.length()>reach_limit(s)*s.engagement:
+	var offset: Vector3 = s.player.position-s.anchor
+	var planar := offset.slide(Vector3.UP)
+	if absf(offset.y)>0.48*s.size_factor or planar.length()<0.25:
 		return false
-	if offset.slide(Vector3.UP).length()<0.25 or s.ray(s.position,s.player.position+Vector3.UP*0.85):
-		return false
-	var support := 0
-	for leg in s.legs:
-		if leg.planted:
-			support += 1
-	if support < ceili(s.legs.size()*0.5):
+	var snap: bool = planar.length()<=s.player.BODY_RADIUS+s.light_reach*s.size_factor \
+		and planar.normalized().dot(-s.basis.z)>0.78
+	if not snap:
+		if not available(s):
+			return false
+		assess(s)
+		if offset.length()>reach_limit(s)*s.engagement:
+			return false
+		var support := 0
+		for leg in s.legs:
+			if leg.planted:
+				support += 1
+		if support<ceili(s.legs.size()*0.5):
+			return false
+	if s.ray(s.position,s.player.position+Vector3.UP*0.85):
 		return false
 	aim = s.player.position
 	origin = s.anchor
-	facing = offset.slide(Vector3.UP).normalized()
+	facing = planar.normalized()
 	hit = false
-	if offset.slide(Vector3.UP).length()<=s.player.BODY_RADIUS+s.light_reach*s.size_factor and facing.dot(-s.basis.z)>0.78:
+	if snap:
 		begin("Bite wind-up",s.light_windup*timing)
 	else:
 		begin("Wind-up",s.windup_time*timing/strength)
@@ -188,7 +204,7 @@ func flight(s, t: float, dt: float):
 		var axis: Vector3 = s.player.position
 		var pair := Geometry3D.get_closest_points_between_segments(last,s.position,
 			axis+s.player.AXIS_BOTTOM,axis+s.player.AXIS_TOP)
-		if pair[0].distance_to(pair[1]) <= s.player.BODY_RADIUS+s.contact_radius*s.size_factor and not s.ray(pair[0],pair[1]) \
+		if pair[0].distance_to(pair[1]) <= (s.player.BODY_RADIUS+s.contact_radius*s.size_factor)*s.player.CONTACT_SCALE and not s.ray(pair[0],pair[1]) \
 				and not s.occupancy.blocked(s,pair[0],pair[1],0,false):
 			hit = true
 			var point: Vector3 = pair[1]+(pair[0]-pair[1]).normalized()*s.player.BODY_RADIUS
@@ -221,7 +237,7 @@ func bite(s, dt: float, t: float):
 	s.occupancy.separate_spider(s,dt)
 	for leg in s.legs:
 		leg.solve(s.transform,dt,s.duration)
-	if closing and not hit and available(s):
+	if closing and not hit and not s.legs.is_empty():
 		hit = s.mouth.sweep(s,before)
 	if t>=1:
 		match state:
@@ -232,10 +248,10 @@ func bite(s, dt: float, t: float):
 				s.cooldown = s.light_interval*interval
 				begin("Bite recovery",s.light_recovery)
 			"Bite recovery":
-				state = "Pursuit"
+				state = resting_state(s)
 
 func tick(s, dt: float) -> bool:
-	if state=="Pursuit" and not prepare(s):
+	if state in ["Pursuit","Crawl","Incapacitated"] and not prepare(s):
 		return false
 	elapsed += dt
 	var t := minf(1,elapsed/duration)
@@ -243,7 +259,7 @@ func tick(s, dt: float) -> bool:
 		flight(s,t,dt)
 		return true
 	s.motion = Vector3.ZERO
-	if state in ["Bite wind-up","Bite","Bite recovery"]:
+	if biting():
 		bite(s,dt,t)
 		return true
 	var compression := 0.0

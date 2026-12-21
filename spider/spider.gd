@@ -230,13 +230,13 @@ func remove_leg(leg, v: Vector3, at: Vector3, force: float):
 	return "Sever"
 
 func lose_support():
-	mouth.pose(0)
 	behavior.resume(self)
+	if not attack.biting():
+		mouth.pose(0)
+		attack.state = attack.resting_state(self)
 	if legs.size()==2:
-		attack.state = "Crawl"
 		return
 	state = "Down"
-	attack.state = "Incapacitated"
 	behavior.state = "Down"
 	behavior.timer = 0
 	for survivor in legs:
@@ -251,14 +251,21 @@ func _physics_process(dt):
 	before_anchor = anchor
 	recoil *= exp(-10*dt/sqrt(effective_mass))
 	compression *= exp(-8*dt)
+	cooldown -= dt
+	reaction.update(fire,self,position,player.position,dt)
+	if reaction.panic and attack.biting():
+		attack.state = attack.resting_state(self)
+		mouth.pose(0)
+		cooldown = maxf(cooldown,0.25)
 	if state=="Down":
+		if not reaction.panic and attack.tick(self,dt):
+			Damage.sync(self,dt)
+			return
 		position = position.lerp(anchor+up*(0.68*size_factor)+recoil,1-exp(-6*dt))
 		for leg in legs:
 			leg.solve(transform,dt,duration)
 		Damage.sync(self, dt)
 		return
-	cooldown -= dt
-	reaction.update(fire,self,position,player.position,dt)
 	var attacking := false
 	if reaction.panic:
 		if attack.state=="Pounce":
@@ -271,7 +278,7 @@ func _physics_process(dt):
 	else:
 		behavior.tick(self,dt)
 		var detouring := reaction.avoiding and attack.state=="Pursuit"
-		attacking = not detouring and behavior.state=="Pursuit" and attack.state!="Crawl" and attack.tick(self,dt)
+		attacking = not detouring and behavior.state=="Pursuit" and attack.tick(self,dt)
 	if legs.size()<3 and attack.state=="Landing":
 		lose_support()
 	var charge := 0.0

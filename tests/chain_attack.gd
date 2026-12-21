@@ -33,8 +33,7 @@ func run():
 	await physics_frame
 	var start: int = pool.player.health
 	c = pool.create(Vector3(-3,0,0),Vector3.RIGHT,4)
-	await settle(22)
-	assert(c.brain.state=="Lunge")
+	await after_launch(c)
 	pool.player.position.z = 2
 	await settle(40)
 	assert(not c.brain.landed and pool.player.health==start and c.brain.state=="Orbit")
@@ -44,8 +43,7 @@ func run():
 	# replacement must prepare a fresh attack even at point-blank range.
 	pool.player.position = Vector3.ZERO
 	c = pool.create(Vector3(-3,0,0),Vector3.RIGHT,5)
-	await settle(22)
-	assert(c.brain.state=="Lunge")
+	await after_launch(c)
 	var successor = c.cells[1]
 	c.cells[0].strike(c.cells[0].uid,15,Vector3.DOWN)
 	assert(successor.head and successor.get_parent().brain.state!="Lunge")
@@ -59,3 +57,12 @@ func run():
 	assert(c.brain.state=="Pursue" and pool.player.health==start)
 	print("PASS chain_attack")
 	quit()
+
+func after_launch(c):
+	# Dodge or cut after launch and before the faster tips reach the capsule.
+	for i in 24:
+		await physics_frame
+		if c.brain.state=="Lunge":
+			break
+	await settle(3)
+	assert(c.brain.state=="Lunge" and not c.brain.landed)
